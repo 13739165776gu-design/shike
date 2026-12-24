@@ -117,14 +117,17 @@ export interface UpdaterProgressEvent {
 }
 
 export const NativeUpdater = {
-  async check(url: string): Promise<{ version?: string; notes?: string; url?: string } | null> {
+  async check(url: string): Promise<{ version?: string; notes?: string; url?: string; fallbackUrls?: string[] } | null> {
     if (!isNativeApp()) return null;
     const r = await plugin('Updater')?.check?.({ url });
-    return (r as { version?: string; notes?: string; url?: string }) || null;
+    return (r as { version?: string; notes?: string; url?: string; fallbackUrls?: string[] }) || null;
   },
-  async install(url: string): Promise<{ started?: boolean; needPermission?: boolean } | null> {
+  async install(
+    url: string,
+    fallbackUrls: string[] = []
+  ): Promise<{ started?: boolean; needPermission?: boolean } | null> {
     if (!isNativeApp()) return null;
-    const r = await plugin('Updater')?.install?.({ url });
+    const r = await plugin('Updater')?.install?.({ url, fallbackUrls });
     return (r as { started?: boolean; needPermission?: boolean }) || null;
   },
   async addListener(

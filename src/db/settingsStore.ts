@@ -6,8 +6,12 @@ export const DASHSCOPE_MODEL = 'qwen3-vl-plus';
 export const FALLBACK_MODEL = 'qwen3-vl-plus';
 export const SECOND_MODEL = 'qwen3-vl-flash';
 export const RETIRED_MODELS = ['qwen-vl-max-latest', 'qwen-vl-plus-latest', 'qwen-vl-max'];
-export const LEGACY_UPDATE_URL = 'https://shike-update.app.workbuddy.host/version.json?sharecode=HTNPXBFM5G';
-export const UPDATE_URL = 'https://raw.githubusercontent.com/13739165776gu-design/shike/main/update-site/version.json';
+export const LEGACY_UPDATE_URLS = [
+  'https://shike-update.app.workbuddy.host/version.json?sharecode=HTNPXBFM5G',
+  'https://raw.githubusercontent.com/13739165776gu-design/shike/main/update-site/version.json',
+];
+export const UPDATE_URL =
+  'https://gh-proxy.com/https://raw.githubusercontent.com/13739165776gu-design/shike/main/update-site/version.json';
 
 export interface ProviderPreset {
   id: string;
@@ -130,7 +134,7 @@ export function loadSettings(): AppSettings {
   if (!s.baseUrl) s.baseUrl = DASHSCOPE_BASE;
   if (!s.model) s.model = DASHSCOPE_MODEL;
   let dirty = false;
-  if (!s.updateUrl || s.updateUrl === LEGACY_UPDATE_URL) {
+  if (!s.updateUrl || LEGACY_UPDATE_URLS.includes(s.updateUrl)) {
     s.updateUrl = UPDATE_URL;
     dirty = true;
   }

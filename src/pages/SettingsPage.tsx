@@ -36,6 +36,7 @@ export function SettingsPage({ onDataChanged, onToast }: SettingsPageProps) {
   const [testing, setTesting] = useState(false);
   const [updateMsg, setUpdateMsg] = useState('');
   const [updateApkUrl, setUpdateApkUrl] = useState('');
+  const [updateFallbacks, setUpdateFallbacks] = useState<string[]>([]);
   const [dlState, setDlState] = useState<{
     active: boolean;
     pct: number;
@@ -179,6 +180,7 @@ export function SettingsPage({ onDataChanged, onToast }: SettingsPageProps) {
 
   async function handleCheckUpdate() {
     setUpdateApkUrl('');
+    setUpdateFallbacks([]);
     if (!isNativeApp()) {
       setUpdateMsg(`当前版本 v${APP_VERSION}（网页预览模式）`);
       return;
@@ -188,6 +190,7 @@ export function SettingsPage({ onDataChanged, onToast }: SettingsPageProps) {
       if (info?.version && info.version !== APP_VERSION) {
         setUpdateMsg(`发现新版 v${info.version}：${info.notes || ''}`);
         if (info.url) setUpdateApkUrl(info.url);
+        if (Array.isArray(info.fallbackUrls)) setUpdateFallbacks(info.fallbackUrls);
       } else {
         setUpdateMsg(`已是最新版 v${APP_VERSION}`);
       }
@@ -198,9 +201,9 @@ export function SettingsPage({ onDataChanged, onToast }: SettingsPageProps) {
 
   async function handleInstallUpdate() {
     if (!updateApkUrl || dlState.active) return;
-    setDlState({ active: true, pct: 0, receivedMB: '0.0', totalMB: '', statusText: '正在准备下载...', error: '' });
+    setDlState({ active: true, pct: 0, receivedMB: '0.0', totalMB: '', statusText: '正在连接加速节点下载...', error: '' });
     try {
-      const res = await NativeUpdater.install(updateApkUrl);
+      const res = await NativeUpdater.install(updateApkUrl, updateFallbacks);
       if (res?.needPermission) {
         setDlState((p) => ({ ...p, active: false, statusText: '请先在系统设置中开启「允许安装未知应用」，返回后自动继续下载' }));
       }

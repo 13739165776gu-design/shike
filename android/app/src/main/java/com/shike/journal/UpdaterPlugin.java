@@ -7,12 +7,14 @@ import android.provider.Settings;
 
 import androidx.core.content.FileProvider;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
@@ -22,6 +24,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 应用内更新：网页层的 fetch 会被 CORS 拦住、WebView 也不会下载 APK，
@@ -32,7 +36,7 @@ public class UpdaterPlugin extends Plugin {
 
     private static final String APK_NAME = "shike-update.apk";
 
-    private volatile String pendingUrl = null;
+    private volatile List<String> pendingUrls = null;
     private volatile boolean busy = false;
 
     private HttpURLConnection open(String url) throws IOException {
@@ -102,6 +106,15 @@ public class UpdaterPlugin extends Plugin {
                     ret.put("url", json.optString("url", ""));
                     ret.put("notes", json.optString("notes", ""));
                     ret.put("size", json.optLong("size", 0));
+                    JSONArray fb = json.optJSONArray("fallbackUrls");
+                    if (fb != null) {
+                        JSArray arr = new JSArray();
+                        for (int i = 0; i < fb.length(); i++) {
+                            String s = fb.optString(i, "");
+                            if (!s.isEmpty()) arr.put(s);
+                        }
+                        ret.put("fallbackUrls", arr);
+                    }
                     call.resolve(ret);
                 } catch (Exception e) {
                     call.reject("连不上更新服务器：" + msgOf(e));
@@ -112,7 +125,7 @@ public class UpdaterPlugin extends Plugin {
         }).start();
     }
 
-    /** 下载并调起安装器；没权限时先去授权，回来自动继续 */
+    /** 下载并调起安装器；支持多线路 fallbackUrls 自动回退；没权限时先去授权，回来自动继续 */
     @PluginMethod
     public void install(final PluginCall call) {
         String url = call.getString("url");
@@ -125,8 +138,18 @@ public class UpdaterPlugin extends Plugin {
             return;
         }
 
+        List<String> urls = new ArrayList<>();
+        urls.add(url.trim());
+        JSArray fb = call.getArray("fallbackUrls");
+        if (fb != null) {
+            for (int i = 0; i < fb.length(); i++) {
+                String u = fb.optString(i, "").trim();
+                if (!u.isEmpty() && !urls.contains(u)) urls.add(u);
+            }
+        }
+
         if (!canInstall()) {
-            pendingUrl = url.trim();
+            pendingUrls = urls;
             openInstallPermissionSettings();
             JSObject ret = new JSObject();
             ret.put("needPermission", true);
@@ -137,7 +160,7 @@ public class UpdaterPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("started", true);
         call.resolve(ret);
-        startDownload(url.trim());
+        startDownload(urls);
     }
 
     private boolean canInstall() {
@@ -158,62 +181,74 @@ public class UpdaterPlugin extends Plugin {
         }
     }
 
-    private void startDownload(final String url) {
+    private void startDownload(final List<String> urls) {
         busy = true;
         notifyListeners("start", new JSObject());
         new Thread(new Runnable() {
             @Override
             public void run() {
-                HttpURLConnection conn = null;
-                File apk = null;
+                Exception lastErr = null;
                 try {
                     File dir = new File(getContext().getCacheDir(), "apk");
                     if (!dir.exists() && !dir.mkdirs()) throw new IOException("无法创建缓存目录");
-                    apk = new File(dir, APK_NAME);
-                    if (apk.exists() && !apk.delete()) throw new IOException("无法清理旧安装包");
+                    File apk = new File(dir, APK_NAME);
 
-                    conn = open(url);
-                    int code = conn.getResponseCode();
-                    if (code != 200) throw new IOException("下载失败，HTTP " + code);
+                    for (int idx = 0; idx < urls.size(); idx++) {
+                        String u = urls.get(idx);
+                        HttpURLConnection conn = null;
+                        try {
+                            if (apk.exists() && !apk.delete()) throw new IOException("无法清理旧安装包");
+                            conn = open(u);
+                            int code = conn.getResponseCode();
+                            if (code != 200) throw new IOException("HTTP " + code);
 
-                    long total = conn.getContentLengthLong();
-                    InputStream in = new BufferedInputStream(conn.getInputStream());
-                    FileOutputStream out = new FileOutputStream(apk);
-                    byte[] buf = new byte[16384];
-                    long got = 0;
-                    long lastTick = 0;
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
-                        got += n;
-                        long now = System.currentTimeMillis();
-                        if (now - lastTick > 180) {
-                            lastTick = now;
-                            JSObject p = new JSObject();
-                            p.put("received", got);
-                            p.put("total", total);
-                            p.put("pct", total > 0 ? (int) (got * 100 / total) : -1);
-                            notifyListeners("progress", p);
+                            long total = conn.getContentLengthLong();
+                            InputStream in = new BufferedInputStream(conn.getInputStream());
+                            FileOutputStream out = new FileOutputStream(apk);
+                            byte[] buf = new byte[16384];
+                            long got = 0;
+                            long lastTick = 0;
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                out.write(buf, 0, n);
+                                got += n;
+                                long now = System.currentTimeMillis();
+                                if (now - lastTick > 180) {
+                                    lastTick = now;
+                                    JSObject p = new JSObject();
+                                    p.put("received", got);
+                                    p.put("total", total);
+                                    p.put("pct", total > 0 ? (int) (got * 100 / total) : -1);
+                                    notifyListeners("progress", p);
+                                }
+                            }
+                            out.flush();
+                            out.close();
+                            in.close();
+
+                            if (got < 1024) throw new IOException("下载到的文件不完整");
+
+                            JSObject done = new JSObject();
+                            done.put("size", got);
+                            notifyListeners("downloaded", done);
+                            openInstaller(apk);
+                            return;
+                        } catch (Exception e) {
+                            lastErr = e;
+                        } finally {
+                            if (conn != null) conn.disconnect();
                         }
                     }
-                    out.flush();
-                    out.close();
-                    in.close();
 
-                    if (got < 1024) throw new IOException("下载到的文件不完整");
-
-                    JSObject done = new JSObject();
-                    done.put("size", got);
-                    notifyListeners("downloaded", done);
-
-                    openInstaller(apk);
+                    JSObject err = new JSObject();
+                    err.put("message", lastErr != null ? msgOf(lastErr) : "所有下载线路均失败");
+                    notifyListeners("error", err);
                 } catch (Exception e) {
                     JSObject err = new JSObject();
                     err.put("message", msgOf(e));
                     notifyListeners("error", err);
                 } finally {
                     busy = false;
-                    if (conn != null) conn.disconnect();
                 }
             }
         }).start();
@@ -246,10 +281,10 @@ public class UpdaterPlugin extends Plugin {
     @Override
     protected void handleOnResume() {
         super.handleOnResume();
-        final String url = pendingUrl;
-        if (url != null && !busy && canInstall()) {
-            pendingUrl = null;
-            startDownload(url);
+        final List<String> urls = pendingUrls;
+        if (urls != null && !urls.isEmpty() && !busy && canInstall()) {
+            pendingUrls = null;
+            startDownload(urls);
         }
     }
 
