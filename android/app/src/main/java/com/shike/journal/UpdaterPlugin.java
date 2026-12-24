@@ -36,12 +36,24 @@ public class UpdaterPlugin extends Plugin {
     private volatile boolean busy = false;
 
     private HttpURLConnection open(String url) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(20000);
-        c.setReadTimeout(60000);
-        c.setInstanceFollowRedirects(true);
-        c.setRequestProperty("User-Agent", "ShikeUpdater/1.0 (Android)");
-        return c;
+        String current = url;
+        for (int hops = 0; hops < 6; hops++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", "ShikeUpdater/2.0 (Android)");
+            int code = c.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (loc == null || loc.isEmpty()) throw new IOException("重定向缺少目标地址");
+                current = new URL(new URL(current), loc).toString();
+                continue;
+            }
+            return c;
+        }
+        throw new IOException("重定向次数过多");
     }
 
     private static String readAll(HttpURLConnection c) throws IOException {

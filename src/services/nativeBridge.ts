@@ -110,14 +110,32 @@ export const NativeWidget = {
   },
 };
 
+export interface UpdaterProgressEvent {
+  received: number;
+  total: number;
+  pct: number;
+}
+
 export const NativeUpdater = {
   async check(url: string): Promise<{ version?: string; notes?: string; url?: string } | null> {
     if (!isNativeApp()) return null;
     const r = await plugin('Updater')?.check?.({ url });
     return (r as { version?: string; notes?: string; url?: string }) || null;
   },
-  async install(url: string): Promise<void> {
-    if (!isNativeApp()) return;
-    await plugin('Updater')?.install?.({ url });
+  async install(url: string): Promise<{ started?: boolean; needPermission?: boolean } | null> {
+    if (!isNativeApp()) return null;
+    const r = await plugin('Updater')?.install?.({ url });
+    return (r as { started?: boolean; needPermission?: boolean }) || null;
+  },
+  async addListener(
+    eventName: 'start' | 'progress' | 'downloaded' | 'error',
+    cb: (data: Record<string, unknown>) => void
+  ): Promise<{ remove: () => Promise<void> } | null> {
+    if (!isNativeApp()) return null;
+    const p = plugin('Updater') as unknown as {
+      addListener?: (e: string, fn: (d: Record<string, unknown>) => void) => Promise<{ remove: () => Promise<void> }>;
+    };
+    if (!p?.addListener) return null;
+    return await p.addListener(eventName, cb);
   },
 };

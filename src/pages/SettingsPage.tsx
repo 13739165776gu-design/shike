@@ -1,5 +1,5 @@
 import { Download, Moon, RefreshCw, ShieldCheck, Sun, Trash2, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clearAllData, exportAllData, importAllData } from '../db/foodStore';
 import { APP_VERSION, getDiagnostics } from '../db/index';
 import {
@@ -36,7 +36,67 @@ export function SettingsPage({ onDataChanged, onToast }: SettingsPageProps) {
   const [testing, setTesting] = useState(false);
   const [updateMsg, setUpdateMsg] = useState('');
   const [updateApkUrl, setUpdateApkUrl] = useState('');
+  const [dlState, setDlState] = useState<{
+    active: boolean;
+    pct: number;
+    receivedMB: string;
+    totalMB: string;
+    statusText: string;
+    error: string;
+  }>({ active: false, pct: 0, receivedMB: '0', totalMB: '', statusText: '', error: '' });
   const importRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const handles: Array<{ remove: () => Promise<void> }> = [];
+    let alive = true;
+    (async () => {
+      const h1 = await NativeUpdater.addListener('start', () => {
+        if (!alive) return;
+        setDlState({ active: true, pct: 0, receivedMB: '0.0', totalMB: '', statusText: '正在连接下载服务器...', error: '' });
+      });
+      const h2 = await NativeUpdater.addListener('progress', (d) => {
+        if (!alive) return;
+        const rec = Number(d.received) || 0;
+        const tot = Number(d.total) || 0;
+        const pct = Number(d.pct) >= 0 ? Number(d.pct) : tot > 0 ? Math.round((rec * 100) / tot) : 0;
+        setDlState({
+          active: true,
+          pct: Math.min(100, pct),
+          receivedMB: (rec / 1048576).toFixed(2),
+          totalMB: tot > 0 ? (tot / 1048576).toFixed(2) : '',
+          statusText: tot > 0 ? `正在下载 ${pct}%（${(rec / 1048576).toFixed(2)} / ${(tot / 1048576).toFixed(2)} MB）` : `已下载 ${(rec / 1048576).toFixed(2)} MB...`,
+          error: '',
+        });
+      });
+      const h3 = await NativeUpdater.addListener('downloaded', (d) => {
+        if (!alive) return;
+        const sizeMB = ((Number(d.size) || 0) / 1048576).toFixed(2);
+        setDlState({
+          active: false,
+          pct: 100,
+          receivedMB: sizeMB,
+          totalMB: sizeMB,
+          statusText: `下载完成（${sizeMB} MB），正在调起系统安装器...`,
+          error: '',
+        });
+      });
+      const h4 = await NativeUpdater.addListener('error', (d) => {
+        if (!alive) return;
+        setDlState((prev) => ({
+          ...prev,
+          active: false,
+          statusText: '',
+          error: `下载失败：${String(d.message || '网络超时或地址不可达')}`,
+        }));
+      });
+      [h1, h2, h3, h4].forEach((h) => h && handles.push(h));
+    })();
+    return () => {
+      alive = false;
+      handles.forEach((h) => h.remove().catch(() => {}));
+    };
+  }, []);
 
   const diagList = getDiagnostics();
 
@@ -137,12 +197,15 @@ export function SettingsPage({ onDataChanged, onToast }: SettingsPageProps) {
   }
 
   async function handleInstallUpdate() {
-    if (!updateApkUrl) return;
+    if (!updateApkUrl || dlState.active) return;
+    setDlState({ active: true, pct: 0, receivedMB: '0.0', totalMB: '', statusText: '正在准备下载...', error: '' });
     try {
-      await NativeUpdater.install(updateApkUrl);
-      onToast('开始下载安装包，请稍候...');
+      const res = await NativeUpdater.install(updateApkUrl);
+      if (res?.needPermission) {
+        setDlState((p) => ({ ...p, active: false, statusText: '请先在系统设置中开启「允许安装未知应用」，返回后自动继续下载' }));
+      }
     } catch (e) {
-      onToast(`下载失败：${(e as Error).message}`);
+      setDlState((p) => ({ ...p, active: false, statusText: '', error: `下载失败：${(e as Error).message}` }));
     }
   }
 
@@ -404,10 +467,38 @@ export function SettingsPage({ onDataChanged, onToast }: SettingsPageProps) {
           </button>
         </div>
         {updateMsg && <div style={{ fontSize: 12, color: 'var(--accent-ink)', marginTop: 6 }}>{updateMsg}</div>}
+        {dlState.statusText && (
+          <div style={{ marginTop: 8 }}>
+            <div style={{ fontSize: 12, color: 'var(--ink-2)', marginBottom: 4 }}>{dlState.statusText}</div>
+            <div className="mbar" style={{ height: 6 }}>
+              <i style={{ width: `${dlState.pct}%` }} />
+            </div>
+          </div>
+        )}
+        {dlState.error && (
+          <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 6 }}>{dlState.error}</div>
+        )}
         {updateApkUrl && (
-          <button type="button" className="btn btn-primary btn-sm btn-block" style={{ marginTop: 8 }} onClick={handleInstallUpdate}>
-            立即下载并安装新版
-          </button>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ flex: 1 }}
+              disabled={dlState.active}
+              onClick={handleInstallUpdate}
+            >
+              {dlState.active ? `下载中 ${dlState.pct}%` : '立即下载并安装新版'}
+            </button>
+            <a
+              href={updateApkUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-ghost btn-sm"
+              style={{ textDecoration: 'none' }}
+            >
+              浏览器下载
+            </a>
+          </div>
         )}
       </div>
     </div>
