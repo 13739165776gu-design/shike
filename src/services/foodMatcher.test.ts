@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { BUILTIN_EXERCISES } from '../data/exercises';
+import { FOODS } from '../data/foods';
 import { getWarmupsForParts } from '../data/warmups';
-import { calcTargets, DEFAULT_PROFILE } from '../db/settingsStore';
+import { calcTargets, DEFAULT_PROFILE, estimateRealTdee } from '../db/settingsStore';
 import { calcSessionMetrics, estimate1RM } from '../db/workoutStore';
 import {
   applyMassHints,
+  cookedPer100,
   dishPer100Sync,
   enrichItemsCore,
   matchFoodSync,
@@ -104,5 +107,50 @@ describe('v2.0 力量训练、热身推荐与动态营养目标', () => {
     expect(train.kcal - rest.kcal).toBe(200);
     expect(train.carbs).toBeGreaterThan(rest.carbs);
     expect(train.protein).toBeGreaterThan(rest.protein);
+  });
+
+  it('扩充后的动作库（125+）与食物库（1950+）规模校验', () => {
+    expect(BUILTIN_EXERCISES.length).toBeGreaterThanOrEqual(125);
+    expect(FOODS.length).toBeGreaterThanOrEqual(1950);
+    expect(matchFoodSync('巴沙鱼柳')?.food.name).toBe('巴沙鱼柳');
+    expect(matchFoodSync('贝贝南瓜')?.food.name).toContain('贝贝南瓜');
+  });
+
+  it('精准热量修正：生熟折算、分档补油、饮品甜度', () => {
+    const chicken = matchFoodSync('鸡胸肉')!.food;
+    const rawP = cookedPer100(chicken, '水煮鸡胸肉');
+    const cookedP = cookedPer100(chicken, '煮熟鸡胸肉');
+    expect(cookedP.kcal).toBeGreaterThan(rawP.kcal * 1.2);
+
+    const veg = matchFoodSync('生菜')!.food;
+    const boiled = cookedPer100(veg, '白灼生菜');
+    const lightOil = cookedPer100(veg, '少油炒生菜');
+    const heavyOil = cookedPer100(veg, '外卖重油炒生菜');
+    expect(lightOil.kcal).toBeGreaterThan(boiled.kcal);
+    expect(heavyOil.kcal).toBeGreaterThan(lightOil.kcal);
+
+    const tea = matchFoodSync('蜜雪冰城 珍珠奶茶（大杯）')!.food;
+    const fullSugar = cookedPer100(tea, '珍珠奶茶');
+    const noSugar = cookedPer100(tea, '珍珠奶茶 无糖');
+    expect(noSugar.kcal).toBeLessThan(fullSugar.kcal);
+  });
+
+  it('真实代谢 TDEE 反推算法（1kg ≈ 7700 kcal）', () => {
+    // 14 天内日均吃 1800 kcal，体重掉了 0.7 kg → 每天热量缺口约 385 kcal → 真实 TDEE ≈ 2185
+    const weights = [
+      { date: '2026-12-01', kg: 70.0 },
+      { date: '2026-12-03', kg: 69.9 },
+      { date: '2026-12-08', kg: 69.6 },
+      { date: '2026-12-13', kg: 69.3 },
+      { date: '2026-12-15', kg: 69.2 },
+    ];
+    const dailyNetKcal = Array.from({ length: 14 }, (_, i) => ({
+      date: `2026-12-${String(i + 1).padStart(2, '0')}`,
+      netKcal: 1800,
+    }));
+    const res = estimateRealTdee({ weights, dailyNetKcal, formulaTdee: 2000 });
+    expect(res.ready).toBe(true);
+    expect(res.estimatedTdee).toBeGreaterThan(2100);
+    expect(res.confidence).toBe('high');
   });
 });

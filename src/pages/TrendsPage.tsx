@@ -1,8 +1,8 @@
-import { Calendar, Dumbbell, Flame, Plus, Scale } from 'lucide-react';
+import { Activity, Calendar, Dumbbell, Flame, Plus, Scale } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { addWeight, entriesBetween, weightSeries } from '../db/foodStore';
+import { activitiesBetween, addWeight, entriesBetween, weightSeries } from '../db/foodStore';
 import { addDays, ymdLocal } from '../db/index';
-import { GOAL_OPTIONS, loadProfile, saveProfile } from '../db/settingsStore';
+import { calcTargets, estimateRealTdee, GOAL_OPTIONS, loadProfile, saveProfile, type AdaptiveTdeeResult } from '../db/settingsStore';
 import { allSessions, getExerciseHistory, legacyWorkoutsBetween, listExercises } from '../db/workoutStore';
 import type { Exercise, GoalType, LegacyWorkout, WeightRecord, WorkoutSession } from '../types';
 
@@ -20,6 +20,7 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
   const [selectedExId, setSelectedExId] = useState('ex-bench-bb');
   const [exPoints, setExPoints] = useState<Array<{ date: string; best1RM: number; volume: number; maxWeight: number }>>([]);
   const [dietDaysCount, setDietDaysCount] = useState(0);
+  const [adaptiveTdee, setAdaptiveTdee] = useState<AdaptiveTdeeResult | null>(null);
 
   const [profile, setProfile] = useState(loadProfile());
   const [weightInput, setWeightInput] = useState(String(profile.weight));
@@ -28,18 +29,29 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
 
   async function reload() {
     const start112 = addDays(today, -111);
-    const [w, s, leg, exs, monthEntries] = await Promise.all([
+    const start28 = addDays(today, -27);
+    const [w, s, leg, exs, monthEntries, monthActs] = await Promise.all([
       weightSeries(90),
       allSessions(),
       legacyWorkoutsBetween(start112, today),
       listExercises(),
-      entriesBetween(addDays(today, -29), today),
+      entriesBetween(start28, today),
+      activitiesBetween(start28, today),
     ]);
     setWeights(w);
     setSessions(s);
     setLegacies(leg);
     setExercises(exs);
     setDietDaysCount(new Set(monthEntries.map((e) => e.date)).size);
+
+    // 计算近 28 天每日净摄入，用于动态反推个人真实 TDEE
+    const kcalByDay = new Map<string, number>();
+    for (const e of monthEntries) kcalByDay.set(e.date, (kcalByDay.get(e.date) || 0) + (e.kcal || 0));
+    for (const a of monthActs) kcalByDay.set(a.date, (kcalByDay.get(a.date) || 0) - (a.kcal || 0));
+    const dailyNetKcal = [...kcalByDay.entries()].map(([date, netKcal]) => ({ date, netKcal }));
+    const recentWeights = w.filter((x) => x.date >= start28);
+    const formulaTdee = calcTargets(loadProfile()).tdee;
+    setAdaptiveTdee(estimateRealTdee({ weights: recentWeights, dailyNetKcal, formulaTdee }));
 
     // 默认选中一个有历史记录的动作
     const usedIds = new Set(s.flatMap((x) => x.exercises.map((e) => e.exerciseId)));
@@ -222,6 +234,42 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
           </button>
         </div>
       </div>
+
+      {/* 动态代谢校准卡（MacroFactor 式真实 TDEE 反推） */}
+      {adaptiveTdee && (
+        <div className="card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+            <Activity size={16} style={{ color: 'var(--accent)' }} />
+            <b style={{ fontSize: 14 }}>真实代谢 TDEE 校准</b>
+            <span className="sp" />
+            <span className={`pill ${adaptiveTdee.ready ? 'active' : ''}`}>
+              {adaptiveTdee.ready ? (adaptiveTdee.confidence === 'high' ? '高置信' : '中置信') : '数据积累中'}
+            </span>
+          </div>
+          {adaptiveTdee.ready ? (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div className="macro-box">
+                  <em>公式估算 TDEE</em>
+                  <b>{adaptiveTdee.formulaTdee} <i>kcal/天</i></b>
+                </div>
+                <div className="macro-box" style={{ background: 'var(--accent-soft)' }}>
+                  <em style={{ color: 'var(--accent-ink)' }}>近 {adaptiveTdee.spanDays} 天真实推算</em>
+                  <b style={{ color: 'var(--accent-ink)' }}>{adaptiveTdee.estimatedTdee} <i>kcal/天</i></b>
+                </div>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 8 }}>
+                {adaptiveTdee.reason}（近 {adaptiveTdee.loggedDays} 天日均净摄入 {adaptiveTdee.avgIntake} kcal，体重变化{' '}
+                {adaptiveTdee.weightChangeKg > 0 ? `+${adaptiveTdee.weightChangeKg}` : adaptiveTdee.weightChangeKg} kg）
+              </div>
+            </>
+          ) : (
+            <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>
+              {adaptiveTdee.reason}。持续记录体重与饮食满 7 天后，将自动结合 1kg≈7700kcal 能量守恒反推你的个人真实代谢消耗。
+            </div>
+          )}
+        </div>
+      )}
 
       {/* GitHub 风格 16 周训练热力图 */}
       <div className="card">

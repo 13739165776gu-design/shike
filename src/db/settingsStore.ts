@@ -195,6 +195,99 @@ export function calcTargets(
   return { bmr, tdee, baseKcal, bonusKcal, isTrainingDay, kcal, protein, carbs, fat };
 }
 
+export interface AdaptiveTdeeResult {
+  ready: boolean;
+  estimatedTdee: number;
+  formulaTdee: number;
+  deltaKcal: number;
+  avgIntake: number;
+  weightChangeKg: number;
+  spanDays: number;
+  loggedDays: number;
+  confidence: 'high' | 'mid' | 'low';
+  reason: string;
+}
+
+/**
+ * MacroFactor 风格动态代谢反推：
+ * 利用近 14–28 天「日均净摄入热量」与「体重变化（1 kg ≈ 7,700 kcal）」反推个人真实 TDEE。
+ */
+export function estimateRealTdee(params: {
+  weights: Array<{ date: string; kg: number }>;
+  dailyNetKcal: Array<{ date: string; netKcal: number }>;
+  formulaTdee: number;
+}): AdaptiveTdeeResult {
+  const { weights, dailyNetKcal, formulaTdee } = params;
+  const sortedW = [...weights].sort((a, b) => a.date.localeCompare(b.date));
+  const validDays = dailyNetKcal.filter((d) => d.netKcal >= 400);
+
+  if (sortedW.length < 4 || validDays.length < 7) {
+    return {
+      ready: false,
+      estimatedTdee: formulaTdee,
+      formulaTdee,
+      deltaKcal: 0,
+      avgIntake: validDays.length ? Math.round(validDays.reduce((a, b) => a + b.netKcal, 0) / validDays.length) : 0,
+      weightChangeKg: 0,
+      spanDays: 0,
+      loggedDays: validDays.length,
+      confidence: 'low',
+      reason: `还需更多数据（已记饮食 ${validDays.length}/7 天，体重 ${sortedW.length}/4 次）`,
+    };
+  }
+
+  const first = sortedW[0];
+  const last = sortedW[sortedW.length - 1];
+  const spanDays = Math.round(
+    (new Date(`${last.date}T00:00:00`).getTime() - new Date(`${first.date}T00:00:00`).getTime()) / 86400000
+  );
+  if (spanDays < 7) {
+    return {
+      ready: false,
+      estimatedTdee: formulaTdee,
+      formulaTdee,
+      deltaKcal: 0,
+      avgIntake: Math.round(validDays.reduce((a, b) => a + b.netKcal, 0) / validDays.length),
+      weightChangeKg: 0,
+      spanDays,
+      loggedDays: validDays.length,
+      confidence: 'low',
+      reason: `体重时间跨度需满 7 天（当前 ${spanDays} 天）`,
+    };
+  }
+
+  // 前后各取最多 3 次称重的均值，平滑水分波动
+  const k = Math.min(3, Math.floor(sortedW.length / 2));
+  const startAvg = sortedW.slice(0, k).reduce((a, b) => a + b.kg, 0) / k;
+  const endAvg = sortedW.slice(-k).reduce((a, b) => a + b.kg, 0) / k;
+  const weightChangeKg = Math.round((endAvg - startAvg) * 100) / 100;
+
+  const avgIntake = Math.round(validDays.reduce((a, b) => a + b.netKcal, 0) / validDays.length);
+  const rawTdee = Math.round(avgIntake - (weightChangeKg * 7700) / spanDays);
+  // 合理边界夹取：与公式值最大偏差 ±600 kcal，防偶发漏记导致漂移
+  const estimatedTdee = Math.max(formulaTdee - 600, Math.min(formulaTdee + 600, rawTdee));
+  const deltaKcal = estimatedTdee - formulaTdee;
+  const confidence = validDays.length >= 14 && spanDays >= 14 ? 'high' : 'mid';
+
+  return {
+    ready: true,
+    estimatedTdee,
+    formulaTdee,
+    deltaKcal,
+    avgIntake,
+    weightChangeKg,
+    spanDays,
+    loggedDays: validDays.length,
+    confidence,
+    reason:
+      Math.abs(deltaKcal) < 60
+        ? '你的真实代谢与公式非常吻合'
+        : deltaKcal > 0
+          ? `你的实际代谢比公式高约 ${deltaKcal} kcal/天，可适当多吃一点`
+          : `你的实际代谢比公式低约 ${Math.abs(deltaKcal)} kcal/天，减脂期建议适度收紧`,
+  };
+}
+
 export function applyThemeToDom(theme: string, colorMode: 'light' | 'dark' | 'system'): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;

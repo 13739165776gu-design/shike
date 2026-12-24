@@ -1,4 +1,5 @@
 import { CFCT_RAW } from './foods-cfct';
+import { EXTRA_FOODS } from './foods-extra';
 import type { FoodItem } from '../types';
 
 
@@ -476,6 +477,16 @@ for (const [brand, name, label, grams, kcal, protein, carbs, fat, cat] of BRAND_
       },
     })
   );
+}
+
+{
+  const existing = new Set(FOODS.map((f) => f.name));
+  for (const ef of EXTRA_FOODS) {
+    if (!existing.has(ef.name)) {
+      existing.add(ef.name);
+      FOODS.push(ef);
+    }
+  }
 }
 
 export const POPULAR_FOODS: string[] = [

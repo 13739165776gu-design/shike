@@ -274,17 +274,86 @@ export function reconcileEnergy<T extends { kcal: number; protein: number; carbs
 }
 
 export function cookedPer100(food: FoodItem, name: string): Per100 {
-  const p = food.per100;
+  let p: Per100 = { ...food.per100 };
   const n = String(name || '');
-  if (!p || !RAW_CATS.test(food.cat || '') || !COOK_OIL.test(n)) return p;
-  const oil = /炸/.test(n) ? 10 : /炒|爆|溜/.test(n) ? 6 : 5;
-  const keep = (100 - oil) / 100;
-  return reconcileEnergy({
-    kcal: Math.round(p.kcal * keep + 8.99 * oil),
-    protein: Math.round(p.protein * keep * 10) / 10,
-    carbs: Math.round(p.carbs * keep * 10) / 10,
-    fat: Math.round((p.fat * keep + oil) * 10) / 10,
-  });
+  const cat = food.cat || '';
+
+  // 1) 生重 vs 熟重折算：肉类煮/煎熟缩水约 25%（密度×1.32）；生米/干面被匹配到熟主食时按吸水率反算
+  const isAlreadyCookedInDb = /(熟|卤|烤|即食|水煮|煎|炒|干)/.test(food.name);
+  if (cat === '肉蛋' && !isAlreadyCookedInDb && /(熟重|煮熟|煎熟|烤熟|熟鸡|熟牛|熟猪|熟肉)/.test(n)) {
+    const scale = 1.32;
+    p = reconcileEnergy({
+      kcal: Math.round(p.kcal * scale),
+      protein: Math.round(p.protein * scale * 10) / 10,
+      carbs: Math.round(p.carbs * scale * 10) / 10,
+      fat: Math.round(p.fat * scale * 10) / 10,
+    });
+  } else if (cat === '主食' && p.kcal < 160 && /(生重|干重|生米|生面|干面)/.test(n)) {
+    const scale = 2.6;
+    p = reconcileEnergy({
+      kcal: Math.round(p.kcal * scale),
+      protein: Math.round(p.protein * scale * 10) / 10,
+      carbs: Math.round(p.carbs * scale * 10) / 10,
+      fat: Math.round(p.fat * scale * 10) / 10,
+    });
+  }
+
+  // 2) 去皮 / 去肥肉修饰（禽肉/肉类脂肪显著下降）
+  if ((cat === '肉蛋' || cat === '快餐' || cat === '菜肴') && /(去皮|不吃皮|去肥|纯瘦)/.test(n)) {
+    p = reconcileEnergy({
+      kcal: Math.round(p.kcal * 0.8),
+      protein: p.protein,
+      carbs: p.carbs,
+      fat: Math.round(p.fat * 0.65 * 10) / 10,
+    });
+  }
+
+  // 3) 饮品甜度修正（奶茶/咖啡：无糖/三分糖/五分糖）
+  if ((cat === '饮品' || /(奶茶|拿铁|果茶|柠檬茶|星冰乐|可可)/.test(n)) && p.carbs > 2) {
+    let carbFactor = 1;
+    if (/(无糖|0糖|零糖|不加糖|不另加糖)/.test(n)) carbFactor = 0.35;
+    else if (/(三分糖|3分糖|微糖|少少糖)/.test(n)) carbFactor = 0.65;
+    else if (/(五分糖|5分糖|半糖|少糖)/.test(n)) carbFactor = 0.8;
+    if (carbFactor < 1) {
+      p = reconcileEnergy({
+        kcal: 0,
+        protein: p.protein,
+        carbs: Math.round(p.carbs * carbFactor * 10) / 10,
+        fat: p.fat,
+      });
+    }
+  }
+
+  // 4) 去酱 / 无酱修正（沙拉/轻食/汉堡）
+  if (/(去酱|无酱|不加酱|免酱)/.test(n) && p.fat > 2) {
+    p = reconcileEnergy({
+      kcal: 0,
+      protein: p.protein,
+      carbs: Math.round(p.carbs * 0.9 * 10) / 10,
+      fat: Math.round(p.fat * 0.65 * 10) / 10,
+    });
+  }
+
+  // 5) 烹饪用油分档补油（显式水煮/白灼/清蒸/无油不补油；区分少油/家常炒/外卖重油/油炸）
+  if (RAW_CATS.test(cat) && !/(水煮|白灼|清蒸|无油|生吃)/.test(n)) {
+    let oil = 0;
+    if (/(油炸|酥炸|干炸|炸)/.test(n)) oil = 12;
+    else if (/(重油|外食|外卖|干煸|油泼|水煮肉|水煮鱼)/.test(n)) oil = 10;
+    else if (/(少油|微油|空气炸锅|轻煎)/.test(n)) oil = 3;
+    else if (COOK_OIL.test(n)) oil = /(炒|爆|溜)/.test(n) ? 6 : 5;
+
+    if (oil > 0) {
+      const keep = (100 - oil) / 100;
+      p = reconcileEnergy({
+        kcal: Math.round(p.kcal * keep + 8.99 * oil),
+        protein: Math.round(p.protein * keep * 10) / 10,
+        carbs: Math.round(p.carbs * keep * 10) / 10,
+        fat: Math.round((p.fat * keep + oil) * 10) / 10,
+      });
+    }
+  }
+
+  return p;
 }
 
 export function portionPrior(food?: Partial<FoodItem> | null): number {
