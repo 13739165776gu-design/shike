@@ -1,8 +1,26 @@
-import { Activity, Calendar, Dumbbell, Flame, Plus, Scale } from 'lucide-react';
+import {
+  Activity,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Dumbbell,
+  Flame,
+  Plus,
+  Scale,
+  Search,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { activitiesBetween, addWeight, entriesBetween, weightSeries } from '../db/foodStore';
 import { addDays, ymdLocal } from '../db/index';
-import { calcTargets, estimateRealTdee, GOAL_OPTIONS, loadProfile, saveProfile, type AdaptiveTdeeResult } from '../db/settingsStore';
+import {
+  calcTargets,
+  estimateRealTdee,
+  GOAL_OPTIONS,
+  loadProfile,
+  saveProfile,
+  type AdaptiveTdeeResult,
+} from '../db/settingsStore';
 import { allSessions, getExerciseHistory, legacyWorkoutsBetween, listExercises } from '../db/workoutStore';
 import type { Exercise, GoalType, LegacyWorkout, WeightRecord, WorkoutSession } from '../types';
 
@@ -12,28 +30,36 @@ interface TrendsPageProps {
   onToast: (msg: string) => void;
 }
 
+const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
+
 export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPageProps) {
+  const today = ymdLocal(new Date());
+  const todayYear = Number(today.slice(0, 4));
+  const todayMonth = Number(today.slice(5, 7));
+
   const [weights, setWeights] = useState<WeightRecord[]>([]);
   const [sessions, setSessions] = useState<WorkoutSession[]>([]);
   const [legacies, setLegacies] = useState<LegacyWorkout[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [selectedExId, setSelectedExId] = useState('ex-bench-bb');
+  const [exQuery, setExQuery] = useState('');
   const [exPoints, setExPoints] = useState<Array<{ date: string; best1RM: number; volume: number; maxWeight: number }>>([]);
   const [dietDaysCount, setDietDaysCount] = useState(0);
   const [adaptiveTdee, setAdaptiveTdee] = useState<AdaptiveTdeeResult | null>(null);
 
+  // 月历热力图当前查看的年月
+  const [calYear, setCalYear] = useState(todayYear);
+  const [calMonth, setCalMonth] = useState(todayMonth);
+
   const [profile, setProfile] = useState(loadProfile());
   const [weightInput, setWeightInput] = useState(String(profile.weight));
 
-  const today = ymdLocal(new Date());
-
   async function reload() {
-    const start112 = addDays(today, -111);
     const start28 = addDays(today, -27);
     const [w, s, leg, exs, monthEntries, monthActs] = await Promise.all([
       weightSeries(90),
       allSessions(),
-      legacyWorkoutsBetween(start112, today),
+      legacyWorkoutsBetween('2020-01-01', '2100-12-31'),
       listExercises(),
       entriesBetween(start28, today),
       activitiesBetween(start28, today),
@@ -44,7 +70,6 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
     setExercises(exs);
     setDietDaysCount(new Set(monthEntries.map((e) => e.date)).size);
 
-    // 计算近 28 天每日净摄入，用于动态反推个人真实 TDEE
     const kcalByDay = new Map<string, number>();
     for (const e of monthEntries) kcalByDay.set(e.date, (kcalByDay.get(e.date) || 0) + (e.kcal || 0));
     for (const a of monthActs) kcalByDay.set(a.date, (kcalByDay.get(a.date) || 0) - (a.kcal || 0));
@@ -53,7 +78,6 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
     const formulaTdee = calcTargets(loadProfile()).tdee;
     setAdaptiveTdee(estimateRealTdee({ weights: recentWeights, dailyNetKcal, formulaTdee }));
 
-    // 默认选中一个有历史记录的动作
     const usedIds = new Set(s.flatMap((x) => x.exercises.map((e) => e.exerciseId)));
     const firstUsed = [...usedIds][0];
     if (firstUsed && !usedIds.has(selectedExId)) {
@@ -88,6 +112,12 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
     onToast('目标档位已更新');
   }
 
+  function shiftCalMonth(delta: number) {
+    const d = new Date(calYear, calMonth - 1 + delta, 1);
+    setCalYear(d.getFullYear());
+    setCalMonth(d.getMonth() + 1);
+  }
+
   /* ---------------------- 真实日期轴体重折线 + 7日移动平均线 */
   const weightSvg = useMemo(() => {
     if (weights.length < 2) return null;
@@ -109,50 +139,122 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
     const toY = (k: number) => H - padY - ((k - minK) / spanK) * (H - padY * 2);
 
     const rawPts = weights.map((w, i) => `${toX(times[i]).toFixed(1)},${toY(w.kg).toFixed(1)}`).join(' ');
-
-    // 7 日窗口移动平均线
     const maPts = weights
-      .map((w, i) => {
+      .map((_, i) => {
         const t = times[i];
-        const win = weights.filter((_, j) => times[j] <= t && times[j] >= t - 6 * 86400000);
+        const win = weights.filter((__, j) => times[j] <= t && times[j] >= t - 6 * 86400000);
         const avg = win.reduce((a, b) => a + b.kg, 0) / win.length;
         return `${toX(t).toFixed(1)},${toY(avg).toFixed(1)}`;
       })
       .join(' ');
 
-    return { W, H, rawPts, maPts, minK: (minK + 0.5).toFixed(1), maxK: (maxK - 0.5).toFixed(1), dots: weights.map((w, i) => ({ x: toX(times[i]), y: toY(w.kg), ...w })) };
+    return {
+      W,
+      H,
+      rawPts,
+      maPts,
+      minK: (minK + 0.5).toFixed(1),
+      maxK: (maxK - 0.5).toFixed(1),
+      dots: weights.map((w, i) => ({ x: toX(times[i]), y: toY(w.kg), ...w })),
+    };
   }, [weights]);
 
-  /* ----------------------------- GitHub 风格 16 周训练热力图 */
-  const heatmap = useMemo(() => {
+  /* ----------------------------- 自然月历训练热力图 */
+  const monthCalendar = useMemo(() => {
     const volByDate = new Map<string, number>();
+    const partsByDate = new Map<string, string[]>();
     for (const s of sessions) {
       volByDate.set(s.date, (volByDate.get(s.date) || 0) + (s.totalVolume || 100));
+      const prev = partsByDate.get(s.date) || [];
+      partsByDate.set(s.date, [...new Set([...prev, ...s.parts])]);
     }
     const legMap = new Map(legacies.map((l) => [l.date, l]));
-    const cells: Array<{ date: string; cls: string; tip: string }> = [];
-    for (let i = 111; i >= 0; i--) {
-      const d = addDays(today, -i);
+
+    const firstDay = new Date(calYear, calMonth - 1, 1);
+    const daysInMonth = new Date(calYear, calMonth, 0).getDate();
+    // 周一为第一列（0..6）
+    const startOffset = (firstDay.getDay() + 6) % 7;
+
+    const cells: Array<{
+      empty?: boolean;
+      day?: number;
+      date?: string;
+      cls?: string;
+      tip?: string;
+      sub?: string;
+      isToday?: boolean;
+    }> = [];
+
+    for (let i = 0; i < startOffset; i++) cells.push({ empty: true });
+
+    let trainedDays = 0;
+    let restDays = 0;
+    const mm = String(calMonth).padStart(2, '0');
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dd = String(day).padStart(2, '0');
+      const d = `${calYear}-${mm}-${dd}`;
       const vol = volByDate.get(d) || 0;
+      const parts = partsByDate.get(d) || [];
       const leg = legMap.get(d);
+
       let cls = '';
       let tip = `${d}：无记录`;
+      let sub = '';
+
       if (vol > 0) {
+        trainedDays += 1;
         cls = vol >= 6000 ? 'hm-l3' : vol >= 2500 ? 'hm-l2' : 'hm-l1';
         tip = `${d}：训练容量 ${vol} kg`;
+        sub = parts.length ? parts[0] : '练';
       } else if (leg?.kind === 'train') {
+        trainedDays += 1;
         cls = 'hm-l1';
         tip = `${d}：练 ${leg.parts.join('·')}`;
+        sub = leg.parts[0] || '练';
       } else if (leg?.kind === 'rest') {
+        restDays += 1;
         cls = 'hm-rest';
         tip = `${d}：休息日`;
+        sub = '休';
       }
-      cells.push({ date: d, cls, tip });
+
+      cells.push({ day, date: d, cls, tip, sub, isToday: d === today });
     }
-    return cells;
-  }, [sessions, legacies, today]);
+
+    return { cells, trainedDays, restDays };
+  }, [sessions, legacies, calYear, calMonth, today]);
+
+  /* ----------------------------- 动作力量进步曲线搜索与排序 */
+  const usedExIds = useMemo(
+    () => new Set(sessions.flatMap((s) => s.exercises.map((e) => e.exerciseId))),
+    [sessions]
+  );
+
+  const filteredExercises = useMemo(() => {
+    const q = exQuery.trim().toLowerCase();
+    const list = exercises.filter((ex) => {
+      if (!q) return true;
+      return (
+        ex.name.toLowerCase().includes(q) ||
+        ex.muscle.toLowerCase().includes(q) ||
+        (ex.aliases || []).some((a) => a.toLowerCase().includes(q))
+      );
+    });
+    // 有训练记录的动作排在前面，方便快速选择
+    return [...list].sort((a, b) => Number(usedExIds.has(b.id)) - Number(usedExIds.has(a.id)));
+  }, [exercises, exQuery, usedExIds]);
+
+  // 搜索后若当前选中项不在筛选结果中，自动切到第一个匹配项方便直接看数据
+  useEffect(() => {
+    if (!exQuery.trim() || !filteredExercises.length) return;
+    if (!filteredExercises.some((e) => e.id === selectedExId)) {
+      setSelectedExId(filteredExercises[0].id);
+    }
+  }, [exQuery, filteredExercises, selectedExId]);
 
   const bmi = (profile.weight / Math.pow(profile.height / 100, 2)).toFixed(1);
+  const isCurrentMonth = calYear === todayYear && calMonth === todayMonth;
 
   return (
     <div className="page">
@@ -271,26 +373,67 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
         </div>
       )}
 
-      {/* GitHub 风格 16 周训练热力图 */}
+      {/* 自然月历训练热力图 */}
       <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
           <Flame size={16} style={{ color: 'var(--wk-orange)' }} />
-          <b style={{ fontSize: 14 }}>训练热力图（近 16 周）</b>
+          <b style={{ fontSize: 14 }}>训练月历</b>
+          <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>
+            练 {monthCalendar.trainedDays} 天 · 休 {monthCalendar.restDays} 天
+          </span>
           <span className="sp" />
-          <span style={{ fontSize: 11, color: 'var(--ink-3)' }}>点方块跳到当天</span>
-        </div>
-        <div className="heatmap-grid">
-          {heatmap.map((c) => (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <button
-              key={c.date}
               type="button"
-              className={`hm-cell ${c.cls}`}
-              title={c.tip}
-              onClick={() => onSelectDate(c.date)}
-            />
+              className="btn btn-ghost btn-sm"
+              style={{ padding: '4px 6px' }}
+              onClick={() => shiftCalMonth(-1)}
+              aria-label="上个月"
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <span style={{ fontSize: 12.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 74, textAlign: 'center' }}>
+              {calYear}年{calMonth}月
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ padding: '4px 6px', opacity: isCurrentMonth ? 0.35 : 1 }}
+              disabled={isCurrentMonth}
+              onClick={() => shiftCalMonth(1)}
+              aria-label="下个月"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+
+        <div className="cal-weekdays">
+          {WEEK_LABELS.map((w) => (
+            <span key={w}>{w}</span>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 11, color: 'var(--ink-3)' }}>
+
+        <div className="cal-grid">
+          {monthCalendar.cells.map((c, idx) =>
+            c.empty ? (
+              <div key={`empty-${idx}`} className="cal-day empty" />
+            ) : (
+              <button
+                key={c.date}
+                type="button"
+                className={`cal-day ${c.cls || ''} ${c.isToday ? 'today' : ''}`}
+                title={c.tip}
+                onClick={() => c.date && onSelectDate(c.date)}
+              >
+                <span className="cal-num">{c.day}</span>
+                {c.sub && <span className="cal-sub">{c.sub}</span>}
+              </button>
+            )
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 10, fontSize: 11, color: 'var(--ink-3)' }}>
           <span>浅</span>
           <span className="hm-cell" />
           <span className="hm-cell hm-l1" />
@@ -303,23 +446,72 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
         </div>
       </div>
 
-      {/* 动作力量进步曲线（1RM / 容量） */}
+      {/* 动作力量进步曲线（带搜索筛选） */}
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <Dumbbell size={16} style={{ color: 'var(--accent)' }} />
           <b style={{ fontSize: 14 }}>动作力量进步曲线</b>
+          <span className="sp" />
+          <span style={{ fontSize: 11, color: 'var(--ink-3)' }}>共 {filteredExercises.length} 项</span>
         </div>
+
+        {/* 搜索框 */}
+        <div style={{ position: 'relative', marginBottom: 8 }}>
+          <Search
+            size={15}
+            style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-3)', pointerEvents: 'none' }}
+          />
+          <input
+            className="input"
+            style={{ paddingLeft: 32, paddingRight: 30 }}
+            placeholder="搜索动作名称或部位，如 卧推、胸、深蹲..."
+            value={exQuery}
+            onChange={(e) => setExQuery(e.target.value)}
+          />
+          {exQuery && (
+            <button
+              type="button"
+              onClick={() => setExQuery('')}
+              aria-label="清空搜索"
+              style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-3)', padding: 4 }}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        {/* 快捷匹配标签（搜索时展示，点一下即选中） */}
+        {exQuery.trim() && filteredExercises.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+            {filteredExercises.slice(0, 8).map((ex) => (
+              <button
+                key={ex.id}
+                type="button"
+                className={`pill ${selectedExId === ex.id ? 'active' : ''}`}
+                onClick={() => setSelectedExId(ex.id)}
+              >
+                [{ex.muscle}] {ex.name}
+                {usedExIds.has(ex.id) ? ' · 已练' : ''}
+              </button>
+            ))}
+          </div>
+        )}
+
         <select
           className="input"
           value={selectedExId}
           onChange={(e) => setSelectedExId(e.target.value)}
           style={{ marginBottom: 10 }}
         >
-          {exercises.map((ex) => (
-            <option key={ex.id} value={ex.id}>
-              [{ex.muscle}] {ex.name}
-            </option>
-          ))}
+          {filteredExercises.length === 0 ? (
+            <option value="">未找到匹配动作，换个关键词试试</option>
+          ) : (
+            filteredExercises.map((ex) => (
+              <option key={ex.id} value={ex.id}>
+                [{ex.muscle}] {ex.name}{usedExIds.has(ex.id) ? ' ★' : ''}
+              </option>
+            ))
+          )}
         </select>
 
         {exPoints.length >= 1 ? (
@@ -331,7 +523,7 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
                   display: 'flex',
                   alignItems: 'center',
                   fontSize: 12.5,
-                  padding: '6px 10px',
+                  padding: '7px 10px',
                   borderRadius: 10,
                   background: 'var(--line-soft)',
                 }}

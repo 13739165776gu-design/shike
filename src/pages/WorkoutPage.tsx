@@ -19,6 +19,7 @@ import { triggerHaptic } from '../services/haptics';
 import {
   addCustomExercise,
   calcSessionMetrics,
+  clearWorkoutDraft,
   createSessionFromTemplate,
   deleteSession,
   estimate1RM,
@@ -26,9 +27,12 @@ import {
   legacyWorkoutOf,
   listExercises,
   listTemplates,
+  loadWorkoutDraft,
   saveLegacyWorkout,
   saveSession,
+  saveWorkoutDraft,
   sessionsBetween,
+  type WorkoutDraftRecord,
 } from '../db/workoutStore';
 import type {
   Exercise,
@@ -53,6 +57,7 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
   const [sessions, setSessions] = useState<WorkoutSession[]>([]);
   const [legacy, setLegacy] = useState<LegacyWorkout | null>(null);
   const [active, setActive] = useState<WorkoutSession | null>(null);
+  const [pausedDraft, setPausedDraft] = useState<WorkoutDraftRecord | null>(null);
   const [best1RMMap, setBest1RMMap] = useState<Record<string, number>>({});
   const [warmupOpen, setWarmupOpen] = useState(true);
 
@@ -81,8 +86,24 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
 
   useEffect(() => {
     reload();
-    setActive(null);
+    const draft = loadWorkoutDraft(date);
+    if (draft && !draft.paused) {
+      setActive(draft.session);
+      setPausedDraft(null);
+    } else if (draft && draft.paused) {
+      setActive(null);
+      setPausedDraft(draft);
+    } else {
+      setActive(null);
+      setPausedDraft(null);
+    }
   }, [date]);
+
+  // 只要处于编辑中的训练课有任何变动，立即同步暂存到 localStorage，防止切 Tab / 误退出 / 杀后台丢数据
+  useEffect(() => {
+    if (!active) return;
+    saveWorkoutDraft(active, false);
+  }, [active]);
 
   // 加载当前训练课中每个动作的历史最佳 1RM 用于 PR 徽章
   useEffect(() => {
@@ -237,6 +258,27 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
     });
   }
 
+  function handlePauseWorkout() {
+    if (!active) return;
+    saveWorkoutDraft(active, true);
+    setPausedDraft({ session: active, paused: true, savedAt: Date.now() });
+    setActive(null);
+    onToast('已自动暂存草稿，随时可继续训练');
+  }
+
+  function handleResumeDraft() {
+    if (!pausedDraft) return;
+    setActive(pausedDraft.session);
+    setPausedDraft(null);
+    saveWorkoutDraft(pausedDraft.session, false);
+  }
+
+  function handleDiscardDraft() {
+    clearWorkoutDraft(date);
+    setPausedDraft(null);
+    onToast('已放弃未保存草稿');
+  }
+
   async function finishAndSave() {
     if (!active) return;
     if (!active.exercises.length) {
@@ -244,6 +286,8 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
       return;
     }
     const saved = await saveSession({ ...active, endTime: hhmm(new Date()) }, profile.weight);
+    clearWorkoutDraft(date);
+    setPausedDraft(null);
     setActive(null);
     await reload();
     onDataChanged();
@@ -291,7 +335,7 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
                 {activeMetrics?.estKcal || 0} kcal
               </div>
             </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActive(null)}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handlePauseWorkout}>
               暂退
             </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={finishAndSave}>
@@ -579,6 +623,31 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
           </button>
         </div>
       </div>
+
+      {/* 未保存训练草稿恢复提示条 */}
+      {pausedDraft && (() => {
+        const m = calcSessionMetrics(pausedDraft.session.exercises, profile.weight);
+        return (
+          <div className="card" style={{ borderColor: 'var(--accent)', background: 'var(--accent-soft)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--accent-ink)' }}>
+                  有未保存的训练草稿：{pausedDraft.session.templateName || '自由力量训练'}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--ink-2)', marginTop: 2 }}>
+                  已暂存 {pausedDraft.session.exercises.length} 个动作 · 已完成 {m.doneSets} 组 · 容量 {m.totalVolume} kg
+                </div>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleResumeDraft}>
+                继续训练
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handleDiscardDraft}>
+                放弃
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 今日已完成训练 */}
       {sessions.length > 0 && (

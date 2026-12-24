@@ -11,6 +11,57 @@ import type {
 } from '../types';
 import { hhmm, openDb, reqDone, rwTx, txDone, uid } from './index';
 
+/* ----------------------------------------------------- 训练草稿自动暂存 */
+
+const LS_WORKOUT_DRAFT = 'shike.workout.draft';
+
+export interface WorkoutDraftRecord {
+  session: WorkoutSession;
+  paused: boolean;
+  savedAt: number;
+}
+
+export function loadWorkoutDraft(date: string): WorkoutDraftRecord | null {
+  try {
+    const raw = localStorage.getItem(LS_WORKOUT_DRAFT);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, WorkoutDraftRecord>;
+    const rec = map?.[date];
+    return rec && rec.session ? rec : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveWorkoutDraft(session: WorkoutSession, paused = false): void {
+  try {
+    const raw = localStorage.getItem(LS_WORKOUT_DRAFT);
+    const map: Record<string, WorkoutDraftRecord> = raw ? JSON.parse(raw) : {};
+    map[session.date] = { session, paused, savedAt: Date.now() };
+    // 只保留最近 7 条不同日期的草稿，避免占用过多空间
+    const keys = Object.keys(map).sort().slice(-7);
+    const pruned: Record<string, WorkoutDraftRecord> = {};
+    for (const k of keys) pruned[k] = map[k];
+    localStorage.setItem(LS_WORKOUT_DRAFT, JSON.stringify(pruned));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function clearWorkoutDraft(date: string): void {
+  try {
+    const raw = localStorage.getItem(LS_WORKOUT_DRAFT);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, WorkoutDraftRecord>;
+    if (map && date in map) {
+      delete map[date];
+      localStorage.setItem(LS_WORKOUT_DRAFT, JSON.stringify(map));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 /* ------------------------------------------------------------ 力量指标计算 */
 
 /** Epley 预估 1RM 公式（kg） */

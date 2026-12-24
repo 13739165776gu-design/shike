@@ -1,9 +1,9 @@
 {
-  "version": "2.0.1",
-  "notes": "食刻 v2.0.1：新增全套细腻弹簧交互反馈动画与触觉震动开关；扩充 126 项动作库与 1,970+ 健身外卖食物库；升级生熟折算、分档补油、甜度修正与真实 TDEE 校准；新增实时下载进度条与国内直连多线路加速。",
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.1",
+  "version": "2.0.2",
+  "notes": "食刻 v2.0.2：1）训练页新增草稿自动暂存与无缝恢复，配合「暂退」彻底防止切页或误退出丢记录；2）趋势页训练热力图升级为自然月历视图，支持右上角切换月份、主题色容量深浅、休息日区分与点日期跳转；3）动作力量进步曲线新增关键词与部位实时搜索筛选。",
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.2",
   "fallbackUrls": [
-    "https://ghproxy.net/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.1",
-    "https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.1"
+    "https://ghproxy.net/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.2",
+    "https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.2"
   ]
 }
