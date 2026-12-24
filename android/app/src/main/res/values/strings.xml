@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">食刻</string>
+    <string name="title_activity_main">食刻</string>
+    <string name="package_name">com.shike.journal</string>
+    <string name="custom_url_scheme">com.shike.journal</string>
+    <string name="widget_desc">食刻 · 今日净摄入，点一下记一笔</string>
+</resources>

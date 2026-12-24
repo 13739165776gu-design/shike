@@ -1,0 +1,12 @@
+node_modules/
+dist/
+android/app/build/
+android/.gradle/
+android/build/
+android/shike-release.jks
+android/keystore.properties
+.workbuddy/
+.wbapp_*.genie
+*.apk
+.DS_Store
+Thumbs.db

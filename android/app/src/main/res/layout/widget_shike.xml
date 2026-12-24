@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_bg">
+
+    <TextView
+        android:id="@+id/w_date"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#5F6B60"
+        android:textSize="12sp" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:baselineAligned="false">
+
+        <TextView
+            android:id="@+id/w_kcal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#2F6B4F"
+            android:textSize="34sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:paddingBottom="5dp"
+            android:paddingStart="4dp"
+            android:textColor="#5F6B60"
+            android:textSize="12sp"
+            android:text="净千卡" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/w_target"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#5F6B60"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/w_steps"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="#3C8D68"
+        android:textSize="12sp" />
+</LinearLayout>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>食刻 · 下载</title>
+<style>
+  :root { --ink:#1d231f; --ink-2:#5b655e; --ink-3:#8b958d; --line:#e7ebe6; --bg:#f6f7f4; --accent:#2f7d5b; --accent-soft:#e8f2ec; }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; min-height:100vh; padding:28px 16px 40px;
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:420px; margin:0 auto; }
+  .card {
+    background:#fff; border:1px solid var(--line); border-radius:22px;
+    padding:26px 24px 22px; text-align:center;
+  }
+  .logo {
+    width:56px; height:56px; margin:0 auto 12px; border-radius:16px;
+    background:linear-gradient(180deg,#4aa377,#20704f);
+    display:grid; place-items:center;
+  }
+  .logo svg { width:38px; height:38px; display:block; }
+  h1 { font-size:20px; margin:0 0 4px; letter-spacing:.01em; }
+  .sub { font-size:12.5px; color:var(--ink-3); margin:0 0 18px; }
+  .btn {
+    display:block; background:var(--accent); color:#fff; text-decoration:none;
+    padding:13px; border-radius:14px; font-size:15px; font-weight:500;
+  }
+  .btn:active { transform:scale(.99); }
+  .meta { font-size:11.5px; color:var(--ink-3); margin-top:12px; line-height:1.6; }
+  .notes {
+    text-align:left; font-size:12.5px; color:var(--ink-2); line-height:1.7;
+    background:var(--bg); border-radius:12px; padding:12px 14px; margin:16px 0 0;
+  }
+  .warn {
+    margin-top:12px; font-size:11.5px; line-height:1.6; color:#8a6410;
+    background:#fdf6e3; border:1px solid #f0e2bf; border-radius:10px; padding:8px 10px;
+    text-align:left;
+  }
+  .hist { margin-top:18px; background:#fff; border:1px solid var(--line); border-radius:18px; padding:16px 18px; }
+  .hist h2 { font-size:12.5px; margin:0 0 10px; color:var(--ink-2); font-weight:600; display:flex; align-items:center; gap:6px; }
+  .hist h2 em { font-style:normal; font-size:10.5px; color:var(--ink-3); font-weight:400; margin-left:auto; }
+  .rel { display:flex; gap:10px; padding:9px 0; border-top:1px solid #f1f4f0; }
+  .rel:first-of-type { border-top:0; }
+  .rel b { font-size:12.5px; font-weight:600; flex:0 0 52px; }
+  .rel .body { flex:1; min-width:0; }
+  .rel p { margin:0; font-size:11.5px; line-height:1.6; color:var(--ink-2); }
+  .rel .when { display:block; margin-top:2px; font-size:10.5px; color:var(--ink-3); }
+  .rel .tag { font-size:10px; color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:1px 7px; margin-left:6px; }
+  .empty { font-size:11.5px; color:var(--ink-3); line-height:1.7; }
+  .foot { text-align:center; font-size:11px; color:var(--ink-3); margin-top:18px; line-height:1.7; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="logo">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#fff" fill-rule="evenodd" d="M24 9a15 15 0 1 1 0 30 15 15 0 0 1 0-30Zm3.5 7.5c0 7.6-4.9 12.4-12.4 12.4 0-7.6 4.9-12.4 12.4-12.4Z"/>
+        </svg>
+      </div>
+      <h1>食刻</h1>
+      <p class="sub" id="sub">正在读取版本…</p>
+      <a class="btn" id="download" href="./shike.apk" download>下载安装包</a>
+      <p class="meta">安装时允许「安装未知来源应用」</p>
+      <div class="notes" id="notes" hidden></div>
+      <div class="warn" id="warn" hidden></div>
+    </div>
+
+    <div class="hist">
+      <h2>发布记录 <em id="histSrc"></em></h2>
+      <div id="histList"><p class="empty">正在从云端读取…</p></div>
+    </div>
+
+    <p class="foot">数据来自云端发布记录 · 安装包由本站直接提供</p>
+  </div>
+
+  <!-- SDK 随站点自带：境内访问 jsdelivr 会连接重置，不能依赖 CDN -->
+  <script src="./vendor/workbuddy-cloud.global.js"></script>
+  <script src="./cloud-config.js"></script>
+  <script>
+    (function () {
+      var cfg = window.CLOUD_CONFIG || {};
+      var cloud = null;
+
+      /* 站点上的 version.json 决定「现在能下载到什么」，以它为准 */
+      function loadLocal() {
+        return fetch('./version.json', { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .catch(function () { return null; });
+      }
+
+      function fmt(iso) {
+        if (!iso) return '';
+        var d = new Date(iso);
+        if (isNaN(d)) return '';
+        function p(n) { return String(n).padStart(2, '0'); }
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+      }
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+
+      /* 云端发布记录：公开只读表，未登录也能查 */
+      function loadReleases() {
+        if (!cloud) return Promise.resolve({ data: null, error: 'sdk-missing' });
+        return cloud.database
+          .from('releases')
+          .select('version,notes,apk_size,sha256,published_at,is_current')
+          .order('published_at', { ascending: false })
+          .limit(8)
+          .then(function (res) { return res; })
+          .catch(function (e) { return { data: null, error: e }; });
+      }
+
+      function renderLocal(v) {
+        if (!v) {
+          document.getElementById('sub').textContent = '版本信息读取失败';
+          return;
+        }
+        document.getElementById('sub').textContent = '拍照记账 · 热量对比 · v' + (v.version || '');
+        if (v.notes) {
+          var n = document.getElementById('notes');
+          n.textContent = v.notes;
+          n.hidden = false;
+        }
+      }
+
+      function renderReleases(res, local) {
+        var list = document.getElementById('histList');
+        var src = document.getElementById('histSrc');
+
+        if (!res || res.error || !res.data) {
+          src.textContent = '';
+          list.innerHTML = '<p class="empty">云端记录暂时读不到，不影响下载。' +
+            (window.WorkBuddyCloud ? '' : '（SDK 未加载）') + '</p>';
+          return;
+        }
+
+        var rows = res.data;
+        src.textContent = rows.length ? '云端 · ' + rows.length + ' 条' : '';
+        if (!rows.length) {
+          list.innerHTML = '<p class="empty">云端还没有发布记录。</p>';
+          return;
+        }
+
+        list.innerHTML = rows.map(function (r) {
+          var size = r.apk_size ? (r.apk_size / 1048576).toFixed(1) + ' MB' : '';
+          var sha = r.sha256 ? '校验 ' + r.sha256.slice(0, 8) : '';
+          return '<div class="rel"><b>v' + esc(r.version) + '</b><div class="body">' +
+            '<p>' + esc(r.notes || '') + '</p>' +
+            '<span class="when">' + esc(fmt(r.published_at)) + (size ? ' · ' + size : '') + (sha ? ' · ' + sha : '') +
+            (r.is_current ? '<span class="tag">最新</span>' : '') + '</span>' +
+            '</div></div>';
+        }).join('');
+
+        /* 云端最新 ≠ 站点文件时讲清楚，别让人以为下到的是新版 */
+        var latest = rows[0];
+        if (local && latest && latest.version && local.version && latest.version !== local.version) {
+          var w = document.getElementById('warn');
+          w.textContent = '云端最新是 v' + latest.version + '，但站点上的安装包还是 v' + local.version +
+            '（发布未同步完成）。现在下载到的是 v' + local.version + '。';
+          w.hidden = false;
+        }
+      }
+
+      /* 初始化云客户端：endpoint / publishableKey 来自开通时返回的 publicConfig */
+      if (window.WorkBuddyCloud && cfg.endpoint && cfg.publishableKey) {
+        try {
+          cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
+            endpoint: cfg.endpoint,
+            oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
+            publishableKey: cfg.publishableKey,
+          });
+        } catch (e) {
+          cloud = null;
+        }
+      }
+
+      loadLocal().then(function (local) {
+        renderLocal(local);
+        return loadReleases().then(function (res) { renderReleases(res, local); });
+      });
+    })();
+  </script>
+</body>
+</html>

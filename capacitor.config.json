@@ -1,0 +1,8 @@
+{
+  "appId": "com.shike.journal",
+  "appName": "食刻",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}
