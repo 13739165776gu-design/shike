@@ -11,6 +11,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatedNumber } from '../components/AnimatedNumber';
 import {
   activitiesBetween,
   applyMealTemplate,
@@ -36,6 +37,7 @@ interface TodayPageProps {
   onChangeDate: (next: string) => void;
   onGoWorkout: () => void;
   onOpenAI: () => void;
+  onCelebrate: (label: string, tone?: 'accent' | 'gold') => void;
   onToast: (msg: string) => void;
 }
 
@@ -45,6 +47,7 @@ export function TodayPage({
   onChangeDate,
   onGoWorkout,
   onOpenAI,
+  onCelebrate,
   onToast,
 }: TodayPageProps) {
   const [entries, setEntries] = useState<FoodEntry[]>([]);
@@ -172,7 +175,7 @@ export function TodayPage({
   async function handleApplyTemplate(tpl: MealTemplate) {
     await applyMealTemplate(tpl, date, 1);
     await loadAll();
-    onToast(`已一键记入「${tpl.name}」`);
+    onCelebrate(`已记「${tpl.name}」`);
   }
 
   async function handleDeleteActivity(act: ActivityEntry) {
@@ -279,7 +282,7 @@ export function TodayPage({
               />
             </svg>
             <div className="hero-ring-text">
-              <b>{netKcal}</b>
+              <b><AnimatedNumber value={netKcal} /></b>
               <em>净摄入 kcal</em>
             </div>
           </div>
@@ -288,7 +291,7 @@ export function TodayPage({
             <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>
               {leftKcal >= 0 ? '还可摄入' : '已超出'}
               <b style={{ fontSize: 22, color: leftKcal < 0 ? 'var(--danger)' : 'var(--ink)', marginLeft: 5 }}>
-                {Math.abs(leftKcal)}
+                <AnimatedNumber value={Math.abs(leftKcal)} />
               </b>{' '}
               kcal
             </div>

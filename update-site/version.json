@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
-  "notes": "食刻 v2.0.0 大版本升级：React 19 + TypeScript 重构；新增专业力量训练日志（离线动作库、分化模板、历史重量自动回填、1RM/容量、按部位热身推荐、原生锁屏组间倒计时）；饮食×训练日动态营养目标联动；常吃套餐一键入账；AI 对话双轨记饮食与训练；趋势页真实日期轴体重均线 + GitHub风训练热力图 + 动作进步曲线；新增深色模式。",
-  "url": "https://shike-update.app.workbuddy.host/shike.apk?sharecode=HTNPXBFM5G"
+  "version": "2.0.1",
+  "notes": "食刻 v2.0.1：新增全套细腻弹簧交互反馈动画（热量环/营养条平滑过渡与数字滚动、记组打勾弹跳与整行轻闪、破 PR/完成训练/一键入账粒子庆祝、底部弹层与页面转场、AI 打字机跳动、触觉震动反馈开关）；扩充 126 项动作库与 1,970+ 健身外卖食物库；升级生熟折算、分档补油、甜度修正与真实 TDEE 动态校准。",
+  "url": "https://github.com/13739165776gu-design/shike/releases/download/v2.0.1/shike.apk"
 }

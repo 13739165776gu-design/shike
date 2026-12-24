@@ -1,5 +1,6 @@
 import { Minus, Plus, Timer, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { triggerHaptic } from '../services/haptics';
 import { NativeNotify } from '../services/nativeBridge';
 
 export interface RestTimerState {
@@ -15,9 +16,7 @@ interface RestTimerBarProps {
 
 function playBeep() {
   try {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      navigator.vibrate([200, 100, 200]);
-    }
+    triggerHaptic('timerEnd');
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
@@ -64,7 +63,7 @@ export function RestTimerBar({ timer, onAdjust, onStop }: RestTimerBarProps) {
   const ss = String(remain % 60).padStart(2, '0');
 
   return (
-    <div className="rest-bar" role="status" aria-live="polite">
+    <div className={`rest-bar ${remain === 0 ? 'ringing' : ''}`} role="status" aria-live="polite">
       <Timer size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
       <div className="rest-time">{remain === 0 ? '到点!' : `${mm}:${ss}`}</div>
       <div className="rest-label">

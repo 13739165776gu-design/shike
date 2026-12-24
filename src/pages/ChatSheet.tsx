@@ -275,8 +275,11 @@ export function ChatSheet({ open, date, onClose, onDataChanged, onToast }: ChatS
             );
           })}
           {busy && (
-            <div className="chat-bubble chat-ai" style={{ color: 'var(--ink-3)' }}>
-              正在处理并核对本地库...
+            <div className="chat-bubble chat-ai" style={{ color: 'var(--ink-3)', display: 'inline-flex', alignItems: 'center' }}>
+              正在处理并核对本地库
+              <span className="typing-dots" aria-hidden="true">
+                <i /><i /><i />
+              </span>
             </div>
           )}
         </div>

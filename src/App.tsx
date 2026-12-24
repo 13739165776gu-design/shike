@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BottomNav, type TabKey } from './components/BottomNav';
+import { CelebrationBurst, type BurstEvent } from './components/CelebrationBurst';
 import { RestTimerBar, type RestTimerState } from './components/RestTimerBar';
 import { clearStepsActivity, upsertStepsActivity } from './db/foodStore';
 import { openDb, ymdLocal } from './db/index';
@@ -9,6 +10,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { TodayPage } from './pages/TodayPage';
 import { TrendsPage } from './pages/TrendsPage';
 import { WorkoutPage } from './pages/WorkoutPage';
+import { triggerHaptic } from './services/haptics';
 import { isNativeApp, NativeNotify, NativeSteps, NativeWidget } from './services/nativeBridge';
 
 export function App() {
@@ -18,9 +20,15 @@ export function App() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [restTimer, setRestTimer] = useState<RestTimerState | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [burst, setBurst] = useState<BurstEvent | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
+  }, []);
+
+  const celebrate = useCallback((label: string, tone: 'accent' | 'gold' = 'accent') => {
+    triggerHaptic(tone === 'gold' ? 'pr' : 'success');
+    setBurst({ id: Date.now(), label, tone });
   }, []);
 
   useEffect(() => {
@@ -113,6 +121,7 @@ export function App() {
           onChangeDate={setDate}
           onGoWorkout={() => setTab('workout')}
           onOpenAI={() => setChatOpen(true)}
+          onCelebrate={celebrate}
           onToast={showToast}
         />
       )}
@@ -122,6 +131,7 @@ export function App() {
           date={date}
           onStartRest={handleStartRest}
           onDataChanged={bumpRefresh}
+          onCelebrate={celebrate}
           onToast={showToast}
         />
       )}
@@ -141,7 +151,17 @@ export function App() {
 
       <RestTimerBar timer={restTimer} onAdjust={handleAdjustRest} onStop={handleStopRest} />
 
-      <BottomNav active={tab} onSelect={setTab} onOpenAI={() => setChatOpen(true)} />
+      <BottomNav
+        active={tab}
+        onSelect={(next) => {
+          triggerHaptic('tap');
+          setTab(next);
+        }}
+        onOpenAI={() => {
+          triggerHaptic('tap');
+          setChatOpen(true);
+        }}
+      />
 
       <ChatSheet
         open={chatOpen}
@@ -151,6 +171,7 @@ export function App() {
         onToast={showToast}
       />
 
+      <CelebrationBurst event={burst} onDone={() => setBurst(null)} />
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

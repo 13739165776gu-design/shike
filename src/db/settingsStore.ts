@@ -84,6 +84,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   stepSync: false,
   trainDayBonusKcal: 200,
   defaultRestSec: 90,
+  haptics: true,
   reminders: { enabled: false, water: true, times: ['08:00', '12:00', '18:00'] },
 };
 

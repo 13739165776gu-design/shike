@@ -15,6 +15,7 @@ import { MUSCLE_GROUPS } from '../data/exercises';
 import { getWarmupsForParts } from '../data/warmups';
 import { hhmm, uid } from '../db';
 import { loadProfile, loadSettings } from '../db/settingsStore';
+import { triggerHaptic } from '../services/haptics';
 import {
   addCustomExercise,
   calcSessionMetrics,
@@ -42,10 +43,11 @@ interface WorkoutPageProps {
   date: string;
   onStartRest: (seconds: number, label: string) => void;
   onDataChanged: () => void;
+  onCelebrate: (label: string, tone?: 'accent' | 'gold') => void;
   onToast: (msg: string) => void;
 }
 
-export function WorkoutPage({ date, onStartRest, onDataChanged, onToast }: WorkoutPageProps) {
+export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onToast }: WorkoutPageProps) {
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
   const [catalog, setCatalog] = useState<Exercise[]>([]);
   const [sessions, setSessions] = useState<WorkoutSession[]>([]);
@@ -186,6 +188,11 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onToast }: Worko
           const cur1RM = estimate1RM(next.weight, next.reps);
           const prevBest = best1RMMap[ex.exerciseId] || 0;
           next.isPR = prevBest > 0 && cur1RM > prevBest;
+          if (next.isPR) {
+            onCelebrate(`新 PR！${ex.name} 1RM ${cur1RM}kg`, 'gold');
+          } else {
+            triggerHaptic('check');
+          }
           onStartRest(ex.restSec || settings.defaultRestSec || 90, ex.name);
         }
         return next;
@@ -240,7 +247,7 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onToast }: Worko
     setActive(null);
     await reload();
     onDataChanged();
-    onToast(`训练已保存！总容量 ${saved.totalVolume} kg，今日已切换为训练日营养目标`);
+    onCelebrate(`训练完成 · 容量 ${saved.totalVolume} kg`);
   }
 
   async function handleDeleteSession(id: string) {
@@ -398,7 +405,11 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onToast }: Worko
                 <div key={s.id} className={`set-row ${s.done ? 'done' : ''}`}>
                   <div className="set-num">
                     {setIdx + 1}
-                    {s.isPR && <Trophy size={11} style={{ color: 'var(--wk-orange)', marginLeft: 2 }} />}
+                    {s.isPR && (
+                      <span className="pr-trophy" style={{ marginLeft: 2 }}>
+                        <Trophy size={12} />
+                      </span>
+                    )}
                   </div>
                   <input
                     className="set-input"

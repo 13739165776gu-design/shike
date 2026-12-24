@@ -513,3 +513,189 @@ input, textarea, select {
   z-index: 99;
   box-shadow: var(--shadow);
 }
+
+/* --------------------------------------------------------- v2.0.1 弹簧交互动效 */
+
+:root {
+  --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.page {
+  animation: pageEnter 260ms var(--ease-out) both;
+}
+
+@keyframes pageEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.btn,
+.pill,
+.tab-btn,
+.tab-btn-ai,
+.set-check {
+  transition: transform 180ms var(--ease-spring), background 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+.pill:active,
+.tab-btn:active {
+  transform: scale(0.94);
+}
+.tab-btn.active svg {
+  animation: tabPop 280ms var(--ease-spring);
+}
+@keyframes tabPop {
+  0% { transform: scale(0.82); }
+  65% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+/* 热量环与三大营养素条平滑过渡 */
+.hero-ring circle {
+  transition: stroke-dashoffset 480ms var(--ease-out), stroke 260ms ease;
+}
+.mbar i {
+  transition: width 460ms var(--ease-out);
+}
+
+/* 记组勾选弹跳与整行微闪高亮 */
+.set-check.done {
+  animation: checkPop 300ms var(--ease-spring);
+}
+.set-row.done {
+  animation: rowFlash 420ms var(--ease-out);
+}
+@keyframes checkPop {
+  0% { transform: scale(0.72); }
+  55% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+@keyframes rowFlash {
+  0% { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  100% { box-shadow: inset 0 0 0 0 transparent; }
+}
+
+.pr-trophy {
+  display: inline-flex;
+  color: var(--wk-orange);
+  animation: prPulse 1.2s ease-in-out infinite;
+}
+@keyframes prPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); }
+}
+
+/* 弹层与遮罩丝滑进场 */
+.scrim {
+  animation: fadeIn 200ms ease both;
+}
+.sheet {
+  animation: sheetUp 290ms var(--ease-out) both;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheetUp {
+  from { transform: translate(-50%, 36px); opacity: 0.6; }
+  to { transform: translate(-50%, 0); opacity: 1; }
+}
+
+/* 休息倒计时条呼吸脉冲 */
+.rest-bar {
+  animation: restSlideIn 260ms var(--ease-spring) both;
+}
+.rest-bar.ringing {
+  animation: restRing 900ms ease-in-out infinite;
+}
+@keyframes restSlideIn {
+  from { transform: translate(-50%, 24px) scale(0.95); opacity: 0; }
+  to { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+@keyframes restRing {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(79, 157, 119, 0.35); }
+  50% { box-shadow: 0 0 0 8px rgba(79, 157, 119, 0); }
+}
+
+/* AI 思考打字机三点跳动 */
+.typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+.typing-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: block;
+  animation: dotBounce 1.1s ease-in-out infinite;
+}
+.typing-dots i:nth-child(2) { animation-delay: 0.16s; }
+.typing-dots i:nth-child(3) { animation-delay: 0.32s; }
+@keyframes dotBounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+  40% { transform: translateY(-4px); opacity: 1; }
+}
+
+/* Toast 弹簧弹入 */
+.toast {
+  animation: toastIn 260ms var(--ease-spring) both;
+}
+@keyframes toastIn {
+  from { transform: translate(-50%, -14px) scale(0.92); opacity: 0; }
+  to { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+
+/* 轻量粒子与成就胶囊庆祝层 */
+.burst-layer {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.burst-badge {
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  animation: badgePop 1.4s var(--ease-spring) forwards;
+}
+.burst-badge.gold {
+  background: linear-gradient(135deg, #e59d2c, #d96b27);
+}
+@keyframes badgePop {
+  0% { transform: scale(0.6); opacity: 0; }
+  18% { transform: scale(1.08); opacity: 1; }
+  30% { transform: scale(1); opacity: 1; }
+  80% { transform: scale(1) translateY(-6px); opacity: 1; }
+  100% { transform: scale(0.94) translateY(-16px); opacity: 0; }
+}
+.burst-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  animation: dotFly 900ms var(--ease-out) forwards;
+}
+@keyframes dotFly {
+  0% { transform: translate(0, 0) scale(0.5) rotate(0deg); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate(var(--tx), var(--ty)) scale(1) rotate(var(--rot)); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -211,6 +211,7 @@ export interface AppSettings {
   stepsMutedDate?: string;
   trainDayBonusKcal: number; // 训练日自动加餐热量（默认 200 kcal，主要加碳水+蛋白）
   defaultRestSec: number; // 默认组间休息秒数（默认 90s）
+  haptics?: boolean; // 触觉震动反馈（默认开启）
   reminders: ReminderSettings;
 }
 

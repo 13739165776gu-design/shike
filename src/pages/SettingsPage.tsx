@@ -323,12 +323,20 @@ export function SettingsPage({ onDataChanged, onToast }: SettingsPageProps) {
             onChange={(e) => handleToggleSteps(e.target.checked)}
           />
         </div>
-        <div style={{ display: 'flex', alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
           <span style={{ flex: 1 }}>三餐定时提醒（08:00 / 12:00 / 18:00）</span>
           <input
             type="checkbox"
             checked={settings.reminders.enabled}
             onChange={(e) => handleToggleReminders(e.target.checked)}
+          />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center' }}>
+          <span style={{ flex: 1 }}>交互触觉震动反馈（记组/PR/计时）</span>
+          <input
+            type="checkbox"
+            checked={settings.haptics !== false}
+            onChange={(e) => patchSettings({ haptics: e.target.checked })}
           />
         </div>
       </div>
