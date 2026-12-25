@@ -495,10 +495,24 @@ input, textarea, select {
   border-radius: 3px;
   background: var(--line-soft);
 }
-.hm-l1 { background: color-mix(in srgb, var(--accent) 28%, var(--card)); color: var(--accent-ink); }
-.hm-l2 { background: color-mix(in srgb, var(--accent) 62%, var(--card)); color: #fff; }
-.hm-l3 { background: var(--accent); color: #fff; }
-.hm-rest { background: var(--wk-blue-soft); color: var(--wk-blue); }
+.hm-l1 {
+  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 30%, var(--card));
+  color: var(--accent-ink);
+}
+.hm-l2 {
+  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 65%, var(--card));
+  color: #fff;
+}
+.hm-l3 {
+  background: var(--accent);
+  color: #fff;
+}
+.hm-rest {
+  background: var(--wk-blue-soft);
+  color: var(--wk-blue);
+}
 
 .cal-weekdays {
   display: grid;
@@ -527,6 +541,24 @@ input, textarea, select {
   gap: 1px;
   padding: 2px;
   transition: transform 160ms var(--ease-spring), filter 160ms ease;
+}
+.cal-day.hm-l1 {
+  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 30%, var(--card));
+  color: var(--accent-ink);
+}
+.cal-day.hm-l2 {
+  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 65%, var(--card));
+  color: #fff;
+}
+.cal-day.hm-l3 {
+  background: var(--accent);
+  color: #fff;
+}
+.cal-day.hm-rest {
+  background: var(--wk-blue-soft);
+  color: var(--wk-blue);
 }
 .cal-day.empty {
   background: transparent;

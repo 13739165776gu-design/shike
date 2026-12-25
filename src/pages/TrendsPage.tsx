@@ -204,7 +204,7 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
 
       if (vol > 0) {
         trainedDays += 1;
-        cls = vol >= 6000 ? 'hm-l3' : vol >= 2500 ? 'hm-l2' : 'hm-l1';
+        cls = vol >= 5000 ? 'hm-l3' : vol >= 2000 ? 'hm-l2' : 'hm-l1';
         tip = `${d}：训练容量 ${vol} kg`;
         sub = parts.length ? parts[0] : '练';
       } else if (leg?.kind === 'train') {
@@ -375,14 +375,11 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
 
       {/* 自然月历训练热力图 */}
       <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
-          <Flame size={16} style={{ color: 'var(--wk-orange)' }} />
-          <b style={{ fontSize: 14 }}>训练月历</b>
-          <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>
-            练 {monthCalendar.trainedDays} 天 · 休 {monthCalendar.restDays} 天
-          </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+          <Flame size={16} style={{ color: 'var(--wk-orange)', flexShrink: 0 }} />
+          <b style={{ fontSize: 14, whiteSpace: 'nowrap' }}>训练月历</b>
           <span className="sp" />
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -392,7 +389,7 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
             >
               <ChevronLeft size={14} />
             </button>
-            <span style={{ fontSize: 12.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 74, textAlign: 'center' }}>
+            <span style={{ fontSize: 12.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 74, textAlign: 'center', whiteSpace: 'nowrap' }}>
               {calYear}年{calMonth}月
             </span>
             <button
@@ -406,6 +403,9 @@ export function TrendsPage({ refreshTick, onSelectDate, onToast }: TrendsPagePro
               <ChevronRight size={14} />
             </button>
           </div>
+        </div>
+        <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginBottom: 10 }}>
+          本月已练 {monthCalendar.trainedDays} 天 · 休息 {monthCalendar.restDays} 天（色阶：&lt;2k / 2k–5k / ≥5k kg）
         </div>
 
         <div className="cal-weekdays">

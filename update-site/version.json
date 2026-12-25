@@ -1,9 +1,9 @@
 {
-  "version": "2.0.2",
-  "notes": "食刻 v2.0.2：1）训练页新增草稿自动暂存与无缝恢复，配合「暂退」彻底防止切页或误退出丢记录；2）趋势页训练热力图升级为自然月历视图，支持右上角切换月份、主题色容量深浅、休息日区分与点日期跳转；3）动作力量进步曲线新增关键词与部位实时搜索筛选。",
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.2",
+  "version": "2.0.3",
+  "notes": "食刻 v2.0.3：修复训练月历容量色块被默认灰底覆盖导致高容量日期（白字）看不清的问题；优化容量色阶档位（<2000 / 2000-5000 / ≥5000 kg）与「训练月历」标题排版防换行。",
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.3",
   "fallbackUrls": [
-    "https://ghproxy.net/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.2",
-    "https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.2"
+    "https://ghproxy.net/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.3",
+    "https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.3"
   ]
 }

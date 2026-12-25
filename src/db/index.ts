@@ -1,6 +1,6 @@
 import type { MacroTotals } from '../types';
 
-export const APP_VERSION = '2.0.2';
+export const APP_VERSION = '2.0.3';
 export const DB_NAME = 'shike-db';
 export const DB_VERSION = 7;
 
