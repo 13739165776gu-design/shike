@@ -100,6 +100,7 @@ export interface Exercise {
   equipment: '杠铃' | '哑铃' | '器械' | '绳索' | '自重' | '有氧器械';
   isBodyweight?: boolean;
   isCardio?: boolean;
+  dropSetFriendly?: boolean; // 适合做递减组（插片固定器械/绳索/安全孤立动作）
   custom?: boolean;
 }
 
@@ -116,6 +117,7 @@ export interface WorkoutSet {
   weight: number; // kg
   reps: number;
   done: boolean;
+  isDrop?: boolean; // 递减组（无间歇降重续做）
   ts?: number;
   isPR?: boolean;
 }

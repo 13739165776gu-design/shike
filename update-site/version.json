@@ -1,9 +1,9 @@
 {
-  "version": "2.0.3",
-  "notes": "食刻 v2.0.3：修复训练月历容量色块被默认灰底覆盖导致高容量日期（白字）看不清的问题；优化容量色阶档位（<2000 / 2000-5000 / ≥5000 kg）与「训练月历」标题排版防换行。",
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.3",
+  "version": "2.0.4",
+  "notes": "食刻 v2.0.4：1）训练页新增「历史训练一键复用」，完整保留上次重量与次数；2）力量动作默认改为 4 组；3）扩充徒手自重与插片/固定器械动作库至 152 项（支持按器械/徒手/递减推荐筛选）；4）基于运动科学为蝴蝶机夹胸、器械推胸、高位下拉、腿屈伸/腿弯举、侧平举、绳索三头下压等 35+ 安全动作新增「递减组」支持（自动降重 25%、无间歇智能跳过组间计时）。",
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.4",
   "fallbackUrls": [
-    "https://ghproxy.net/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.3",
-    "https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.3"
+    "https://ghproxy.net/https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.4",
+    "https://raw.githubusercontent.com/13739165776gu-design/shike/apk-release/shike.apk?v=2.0.4"
   ]
 }

@@ -2,11 +2,13 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   Flame,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  TrendingDown,
   Trophy,
   X,
 } from 'lucide-react';
@@ -18,8 +20,10 @@ import { loadProfile, loadSettings } from '../db/settingsStore';
 import { triggerHaptic } from '../services/haptics';
 import {
   addCustomExercise,
+  calcDropWeight,
   calcSessionMetrics,
   clearWorkoutDraft,
+  createSessionFromHistory,
   createSessionFromTemplate,
   deleteSession,
   estimate1RM,
@@ -28,6 +32,7 @@ import {
   listExercises,
   listTemplates,
   loadWorkoutDraft,
+  recentReusableSessions,
   saveLegacyWorkout,
   saveSession,
   saveWorkoutDraft,
@@ -55,6 +60,7 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
   const [catalog, setCatalog] = useState<Exercise[]>([]);
   const [sessions, setSessions] = useState<WorkoutSession[]>([]);
+  const [pastSessions, setPastSessions] = useState<WorkoutSession[]>([]);
   const [legacy, setLegacy] = useState<LegacyWorkout | null>(null);
   const [active, setActive] = useState<WorkoutSession | null>(null);
   const [pausedDraft, setPausedDraft] = useState<WorkoutDraftRecord | null>(null);
@@ -64,6 +70,7 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
   // 动作库选择弹层
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMuscle, setPickerMuscle] = useState<MuscleGroup | '全部'>('全部');
+  const [pickerEquip, setPickerEquip] = useState<'全部' | '自重' | '器械' | '绳索' | '哑铃' | '杠铃' | '递减推荐'>('全部');
   const [pickerQuery, setPickerQuery] = useState('');
   const [newExName, setNewExName] = useState('');
   const [newExMuscle, setNewExMuscle] = useState<MuscleGroup>('胸');
@@ -71,17 +78,21 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
   const profile = loadProfile();
   const settings = loadSettings();
 
+  const catalogMap = useMemo(() => new Map(catalog.map((e) => [e.id, e])), [catalog]);
+
   async function reload() {
-    const [tpls, exs, daySessions, leg] = await Promise.all([
+    const [tpls, exs, daySessions, leg, reusable] = await Promise.all([
       listTemplates(),
       listExercises(),
       sessionsBetween(date, date),
       legacyWorkoutOf(date),
+      recentReusableSessions(8),
     ]);
     setTemplates(tpls);
     setCatalog(exs);
     setSessions(daySessions);
     setLegacy(leg);
+    setPastSessions(reusable);
   }
 
   useEffect(() => {
@@ -139,8 +150,17 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
   async function startFromTemplate(tpl: WorkoutTemplate) {
     const s = await createSessionFromTemplate(tpl, date);
     setActive(s);
+    setPausedDraft(null);
     setWarmupOpen(true);
-    onToast(`已加载「${tpl.name}」并回填历史重量`);
+    onToast(`已加载「${tpl.name}」并回填历史重量（默认 4 组）`);
+  }
+
+  async function startFromHistory(past: WorkoutSession) {
+    const s = await createSessionFromHistory(past, date);
+    setActive(s);
+    setPausedDraft(null);
+    setWarmupOpen(true);
+    onToast(`已复用 ${past.date} 训练计划，保留上次重量与次数`);
   }
 
   function startBlank(parts: MuscleGroup[] = []) {
@@ -173,13 +193,14 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
   async function addExerciseToActive(ex: Exercise) {
     if (!active) return;
     const hist = await getExerciseHistory(ex.id, active.id);
-    const defaultCount = ex.isCardio ? 1 : 3;
+    const defaultCount = ex.isCardio ? 1 : Math.max(4, hist.lastSets.length);
     const sets = Array.from({ length: defaultCount }, (_, idx) => {
       const prev = hist.lastSets[idx] || hist.lastSets[hist.lastSets.length - 1];
       return {
         id: uid(),
         weight: prev ? prev.weight : 0,
         reps: prev ? prev.reps : ex.isCardio ? 30 : 10,
+        isDrop: idx < hist.lastSets.length ? Boolean(hist.lastSets[idx].isDrop) : false,
         done: false,
       };
     });
@@ -194,10 +215,10 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
     setActive({ ...active, parts: nextParts, exercises: [...active.exercises, nextEx] });
     setBest1RMMap((m) => ({ ...m, [ex.id]: hist.best1RM }));
     setPickerOpen(false);
-    onToast(`已添加 ${ex.name}${hist.lastSets.length ? '（已回填上次数据）' : ''}`);
+    onToast(`已添加 ${ex.name}（默认 ${defaultCount} 组${hist.lastSets.length ? ' · 已回填上次数据' : ''}）`);
   }
 
-  function updateSet(exIdx: number, setIdx: number, patch: Partial<{ weight: number; reps: number; done: boolean }>) {
+  function updateSet(exIdx: number, setIdx: number, patch: Partial<{ weight: number; reps: number; done: boolean; isDrop: boolean }>) {
     if (!active) return;
     const exList = active.exercises.map((ex, i) => {
       if (i !== exIdx) return ex;
@@ -214,7 +235,13 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
           } else {
             triggerHaptic('check');
           }
-          onStartRest(ex.restSec || settings.defaultRestSec || 90, ex.name);
+          // 如果紧接着下一组是递减组，不启动组间休息（递减组要求无间歇降重续做）
+          const nextSet = ex.sets[setIdx + 1];
+          if (nextSet && nextSet.isDrop && !nextSet.done) {
+            onToast('马上降重，无间歇接下一递减组！');
+          } else {
+            onStartRest(ex.restSec || settings.defaultRestSec || 90, ex.name);
+          }
         }
         return next;
       });
@@ -223,17 +250,23 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
     setActive({ ...active, exercises: exList });
   }
 
-  function addSet(exIdx: number) {
+  function addSet(exIdx: number, asDrop = false) {
     if (!active) return;
     const exList = active.exercises.map((ex, i) => {
       if (i !== exIdx) return ex;
       const last = ex.sets[ex.sets.length - 1];
+      const baseW = last?.weight || 0;
+      const nextWeight = asDrop ? calcDropWeight(baseW) : baseW;
       return {
         ...ex,
-        sets: [...ex.sets, { id: uid(), weight: last?.weight || 0, reps: last?.reps || 10, done: false }],
+        sets: [
+          ...ex.sets,
+          { id: uid(), weight: nextWeight, reps: last?.reps || 10, isDrop: asDrop, done: false },
+        ],
       };
     });
     setActive({ ...active, exercises: exList });
+    if (asDrop) onToast('已加递减组（自动降重约 25%，力竭后无间歇续做）');
   }
 
   function removeSet(exIdx: number, setIdx: number) {
@@ -313,14 +346,17 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
     const q = pickerQuery.trim().toLowerCase();
     return catalog.filter((ex) => {
       if (pickerMuscle !== '全部' && ex.muscle !== pickerMuscle) return false;
+      if (pickerEquip === '递减推荐' && !ex.dropSetFriendly) return false;
+      if (pickerEquip !== '全部' && pickerEquip !== '递减推荐' && ex.equipment !== pickerEquip) return false;
       if (!q) return true;
       return (
         ex.name.toLowerCase().includes(q) ||
         ex.muscle.includes(q) ||
+        ex.equipment.includes(q) ||
         (ex.aliases || []).some((a) => a.toLowerCase().includes(q))
       );
     });
-  }, [catalog, pickerMuscle, pickerQuery]);
+  }, [catalog, pickerMuscle, pickerEquip, pickerQuery]);
 
   /* ------------------------------------------------ 正在进行中的训练视图 */
   if (active) {
@@ -408,17 +444,25 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
         {/* 动作与组数列表 */}
         {active.exercises.map((ex, exIdx) => {
           const prevBest = best1RMMap[ex.exerciseId] || 0;
+          const exMeta = catalogMap.get(ex.exerciseId);
+          const dropFriendly = Boolean(exMeta?.dropSetFriendly);
           const curMax1RM = Math.max(
             0,
             ...ex.sets.filter((s) => s.done).map((s) => estimate1RM(s.weight, s.reps))
           );
+          let normalIdx = 0;
           return (
             <div key={`${ex.exerciseId}-${exIdx}`} className="ex-card">
               <div className="ex-head">
                 <span className="pill active">{ex.muscle}</span>
-                <h3>{ex.name}</h3>
+                <h3 style={{ flex: 1, minWidth: 0 }}>{ex.name}</h3>
+                {dropFriendly && (
+                  <span className="pill orange" style={{ fontSize: 10.5 }}>
+                    适合递减
+                  </span>
+                )}
                 {curMax1RM > 0 && (
-                  <span className="pill" style={{ marginLeft: 'auto', fontSize: 11 }}>
+                  <span className="pill" style={{ fontSize: 11 }}>
                     1RM {curMax1RM}kg
                   </span>
                 )}
@@ -431,9 +475,10 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
                   <Trash2 size={15} />
                 </button>
               </div>
-              {prevBest > 0 && (
+              {(prevBest > 0 || dropFriendly) && (
                 <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginBottom: 8 }}>
-                  历史最佳预估 1RM：{prevBest} kg · 勾选完成组将自动开始 {ex.restSec}s 组间休息
+                  {prevBest > 0 ? `历史最佳 1RM：${prevBest} kg` : '新动作'}
+                  {dropFriendly ? ' · 最后一组力竭后可点「+ 递减组」降重 25% 无间歇续做' : ''}
                 </div>
               )}
 
@@ -445,54 +490,78 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
                 <span />
               </div>
 
-              {ex.sets.map((s, setIdx) => (
-                <div key={s.id} className={`set-row ${s.done ? 'done' : ''}`}>
-                  <div className="set-num">
-                    {setIdx + 1}
-                    {s.isPR && (
-                      <span className="pr-trophy" style={{ marginLeft: 2 }}>
-                        <Trophy size={12} />
-                      </span>
-                    )}
+              {ex.sets.map((s, setIdx) => {
+                if (!s.isDrop) normalIdx += 1;
+                return (
+                  <div key={s.id} className={`set-row ${s.done ? 'done' : ''} ${s.isDrop ? 'drop' : ''}`}>
+                    <button
+                      type="button"
+                      className="set-num"
+                      title="点击切换正式组 / 递减组"
+                      onClick={() => updateSet(exIdx, setIdx, { isDrop: !s.isDrop })}
+                    >
+                      {s.isDrop ? (
+                        <span className="pill orange" style={{ padding: '1px 5px', fontSize: 10.5 }}>
+                          降
+                        </span>
+                      ) : (
+                        normalIdx
+                      )}
+                      {s.isPR && (
+                        <span className="pr-trophy" style={{ marginLeft: 2 }}>
+                          <Trophy size={12} />
+                        </span>
+                      )}
+                    </button>
+                    <input
+                      className="set-input"
+                      type="number"
+                      inputMode="decimal"
+                      step="0.5"
+                      value={s.weight || ''}
+                      placeholder="0"
+                      onChange={(e) => updateSet(exIdx, setIdx, { weight: parseFloat(e.target.value) || 0 })}
+                    />
+                    <input
+                      className="set-input"
+                      type="number"
+                      inputMode="numeric"
+                      value={s.reps || ''}
+                      placeholder="10"
+                      onChange={(e) => updateSet(exIdx, setIdx, { reps: parseInt(e.target.value, 10) || 0 })}
+                    />
+                    <button
+                      type="button"
+                      className={`set-check ${s.done ? 'done' : ''}`}
+                      onClick={() => updateSet(exIdx, setIdx, { done: !s.done })}
+                    >
+                      <Check size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      style={{ color: 'var(--ink-3)', textAlign: 'center' }}
+                      onClick={() => removeSet(exIdx, setIdx)}
+                    >
+                      <X size={14} />
+                    </button>
                   </div>
-                  <input
-                    className="set-input"
-                    type="number"
-                    inputMode="decimal"
-                    step="0.5"
-                    value={s.weight || ''}
-                    placeholder="0"
-                    onChange={(e) => updateSet(exIdx, setIdx, { weight: parseFloat(e.target.value) || 0 })}
-                  />
-                  <input
-                    className="set-input"
-                    type="number"
-                    inputMode="numeric"
-                    value={s.reps || ''}
-                    placeholder="10"
-                    onChange={(e) => updateSet(exIdx, setIdx, { reps: parseInt(e.target.value, 10) || 0 })}
-                  />
-                  <button
-                    type="button"
-                    className={`set-check ${s.done ? 'done' : ''}`}
-                    onClick={() => updateSet(exIdx, setIdx, { done: !s.done })}
-                  >
-                    <Check size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    style={{ color: 'var(--ink-3)', textAlign: 'center' }}
-                    onClick={() => removeSet(exIdx, setIdx)}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
 
               <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
-                <button type="button" className="btn btn-soft btn-sm" style={{ flex: 1 }} onClick={() => addSet(exIdx)}>
+                <button type="button" className="btn btn-soft btn-sm" style={{ flex: 1 }} onClick={() => addSet(exIdx, false)}>
                   <Plus size={14} /> 加一组
                 </button>
+                {dropFriendly && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ background: 'var(--wk-orange-soft)', color: 'var(--wk-orange)' }}
+                    onClick={() => addSet(exIdx, true)}
+                  >
+                    <TrendingDown size={14} /> + 递减组
+                  </button>
+                )}
               </div>
             </div>
           );
@@ -523,7 +592,7 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
                   <X size={20} />
                 </button>
               </div>
-              <div style={{ display: 'flex', gap: 6, padding: '10px 14px', overflowX: 'auto', background: 'var(--card)', borderBottom: '1px solid var(--line)' }}>
+              <div style={{ display: 'flex', gap: 6, padding: '8px 14px 4px', overflowX: 'auto', background: 'var(--card)' }}>
                 {(['全部', ...MUSCLE_GROUPS] as const).map((m) => (
                   <button
                     key={m}
@@ -532,6 +601,19 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
                     onClick={() => setPickerMuscle(m)}
                   >
                     {m}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 6, padding: '4px 14px 9px', overflowX: 'auto', background: 'var(--card)', borderBottom: '1px solid var(--line)' }}>
+                {(['全部', '器械', '自重', '绳索', '哑铃', '杠铃', '递减推荐'] as const).map((eq) => (
+                  <button
+                    key={eq}
+                    type="button"
+                    className={`pill ${pickerEquip === eq ? (eq === '递减推荐' ? 'orange' : 'active') : ''}`}
+                    style={{ fontSize: 11 }}
+                    onClick={() => setPickerEquip(eq)}
+                  >
+                    {eq === '器械' ? '固定器械' : eq === '自重' ? '徒手自重' : eq}
                   </button>
                 ))}
               </div>
@@ -554,7 +636,14 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
                     }}
                   >
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 500 }}>{ex.name}</div>
+                      <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span>{ex.name}</span>
+                        {ex.dropSetFriendly && (
+                          <span className="pill orange" style={{ fontSize: 10, padding: '1px 6px' }}>
+                            递减
+                          </span>
+                        )}
+                      </div>
                       <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>
                         {ex.muscle} · {ex.equipment}
                       </div>
@@ -689,6 +778,44 @@ export function WorkoutPage({ date, onStartRest, onDataChanged, onCelebrate, onT
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+
+      {/* 历史训练一键复用 */}
+      {pastSessions.length > 0 && (
+        <>
+          <div className="section-head">
+            <h2>历史训练一键复用</h2>
+            <span>保留上次重量与次数</span>
+          </div>
+          {pastSessions.map((ps) => (
+            <div key={`reuse-${ps.id}`} className="card" style={{ padding: '13px 16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span className="pill active" style={{ fontSize: 10.5 }}>
+                      {ps.parts.slice(0, 2).join('·') || '训练'}
+                    </span>
+                    <b style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {ps.templateName || '力量训练'}
+                    </b>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 4 }}>
+                    {ps.date} · {ps.exercises.map((e) => e.name).slice(0, 3).join(' / ')}
+                    {ps.exercises.length > 3 ? ` 等 ${ps.exercises.length} 项` : ''} · 容量 {ps.totalVolume}kg
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ flexShrink: 0 }}
+                  onClick={() => startFromHistory(ps)}
+                >
+                  <Copy size={13} /> 复用
+                </button>
               </div>
             </div>
           ))}

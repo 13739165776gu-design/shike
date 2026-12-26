@@ -3,7 +3,7 @@ import { BUILTIN_EXERCISES } from '../data/exercises';
 import { FOODS } from '../data/foods';
 import { getWarmupsForParts } from '../data/warmups';
 import { calcTargets, DEFAULT_PROFILE, estimateRealTdee } from '../db/settingsStore';
-import { calcSessionMetrics, estimate1RM } from '../db/workoutStore';
+import { calcDropWeight, calcSessionMetrics, estimate1RM } from '../db/workoutStore';
 import {
   applyMassHints,
   cookedPer100,
@@ -109,8 +109,14 @@ describe('v2.0 力量训练、热身推荐与动态营养目标', () => {
     expect(train.protein).toBeGreaterThan(rest.protein);
   });
 
-  it('扩充后的动作库（125+）与食物库（1950+）规模校验', () => {
-    expect(BUILTIN_EXERCISES.length).toBeGreaterThanOrEqual(125);
+  it('扩充后的动作库（150+，含徒手/固定器械/递减组标记）与食物库（1950+）规模校验', () => {
+    expect(BUILTIN_EXERCISES.length).toBeGreaterThanOrEqual(150);
+    expect(BUILTIN_EXERCISES.filter((e) => e.dropSetFriendly).length).toBeGreaterThanOrEqual(30);
+    expect(BUILTIN_EXERCISES.filter((e) => e.equipment === '自重').length).toBeGreaterThanOrEqual(25);
+    expect(BUILTIN_EXERCISES.filter((e) => e.equipment === '器械').length).toBeGreaterThanOrEqual(30);
+    expect(calcDropWeight(60)).toBe(45);
+    expect(calcDropWeight(20)).toBe(15);
+    expect(calcDropWeight(8)).toBe(6);
     expect(FOODS.length).toBeGreaterThanOrEqual(1950);
     expect(matchFoodSync('巴沙鱼柳')?.food.name).toBe('巴沙鱼柳');
     expect(matchFoodSync('贝贝南瓜')?.food.name).toContain('贝贝南瓜');

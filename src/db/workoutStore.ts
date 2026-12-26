@@ -275,6 +275,70 @@ export async function getExerciseHistory(
   return { lastSets, best1RM, points };
 }
 
+/** 递减组自动降重推荐：降低 25% 并对齐到常见器械/哑铃重量刻度 */
+export function calcDropWeight(weight: number): number {
+  const w = Number(weight) || 0;
+  if (w <= 0) return 0;
+  const raw = w * 0.75;
+  if (w >= 10) return Math.max(2.5, Math.round(raw / 2.5) * 2.5);
+  return Math.max(1, Math.round(raw));
+}
+
+/** 从历史训练课一键复用：完整保留上次各动作的重量、次数与递减组结构 */
+export async function createSessionFromHistory(
+  past: WorkoutSession,
+  date: string
+): Promise<WorkoutSession> {
+  const exercises: SessionExercise[] = [];
+  for (const ex of past.exercises) {
+    // 优先取该动作在全库最近一次的真实完成记录，若无则回落到 past 里记录的组数
+    const hist = await getExerciseHistory(ex.exerciseId);
+    const sourceSets = hist.lastSets.length ? hist.lastSets : ex.sets;
+    const targetCount = Math.max(sourceSets.length, ex.muscle === '有氧' ? 1 : 4);
+    const sets: WorkoutSet[] = Array.from({ length: targetCount }, (_, idx) => {
+      const ref = sourceSets[idx] || sourceSets[sourceSets.length - 1];
+      return {
+        id: uid(),
+        weight: ref ? ref.weight : 0,
+        reps: ref ? ref.reps : ex.muscle === '有氧' ? 30 : 10,
+        isDrop: idx < sourceSets.length ? Boolean(sourceSets[idx].isDrop) : false,
+        done: false,
+      };
+    });
+    exercises.push({
+      exerciseId: ex.exerciseId,
+      name: ex.name,
+      muscle: ex.muscle,
+      restSec: ex.restSec || 90,
+      sets,
+    });
+  }
+  return {
+    id: uid(),
+    date,
+    startTime: hhmm(new Date()),
+    templateId: past.templateId,
+    templateName: past.templateName ? `${past.templateName.replace(/（复用）$/, '')}` : `复用 · ${past.parts.join('·')}`,
+    parts: [...past.parts],
+    warmupsDone: [],
+    exercises,
+    totalVolume: 0,
+    estKcal: 0,
+    note: '',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+/** 获取最近可复用的历史训练课（按时间倒序，过滤空动作） */
+export async function recentReusableSessions(limit = 8): Promise<WorkoutSession[]> {
+  const list = await allSessions();
+  return list
+    .filter((s) => s.exercises && s.exercises.length > 0)
+    .reverse()
+    .slice(0, limit);
+}
+
 /** 从模板快速生成一节新训练，并自动回填每个动作的历史重量/次数 */
 export async function createSessionFromTemplate(
   tpl: WorkoutTemplate,
@@ -283,12 +347,14 @@ export async function createSessionFromTemplate(
   const exercises: SessionExercise[] = [];
   for (const item of tpl.exercises) {
     const hist = await getExerciseHistory(item.exerciseId);
-    const sets: WorkoutSet[] = Array.from({ length: item.defaultSets }, (_, idx) => {
+    const setCount = item.muscle === '有氧' ? item.defaultSets : Math.max(4, item.defaultSets, hist.lastSets.length);
+    const sets: WorkoutSet[] = Array.from({ length: setCount }, (_, idx) => {
       const prev = hist.lastSets[idx] || hist.lastSets[hist.lastSets.length - 1];
       return {
         id: uid(),
         weight: prev ? prev.weight : 0,
         reps: prev ? prev.reps : item.defaultReps,
+        isDrop: idx < hist.lastSets.length ? Boolean(hist.lastSets[idx].isDrop) : false,
         done: false,
       };
     });
